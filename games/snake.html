@@ -186,9 +186,9 @@
             </div>
         </div>
         <div class="difficulty-selector">
-            <button class="difficulty-btn active" onclick="setDifficulty('easy')">简单</button>
-            <button class="difficulty-btn" onclick="setDifficulty('medium')">中等</button>
-            <button class="difficulty-btn" onclick="setDifficulty('hard')">困难</button>
+            <button class="difficulty-btn active" onclick="setDifficulty('easy', this)">简单</button>
+            <button class="difficulty-btn" onclick="setDifficulty('medium', this)">中等</button>
+            <button class="difficulty-btn" onclick="setDifficulty('hard', this)">困难</button>
         </div>
     </div>
     <div class="game-board">
@@ -204,30 +204,292 @@
 
     <script>
         const DIFFICULTY_CONFIG = {
-            easy: { speed: 150, growth: 1 },
-            medium: { speed: 100, growth: 2 },
-            hard: { speed: 70, growth: 3 }
+            // speed: 手动模式每步间隔(ms)；autoSpeed: 自动驾驶时的节拍(ms)，更快一些方便观赏 AI 表演
+            easy: { speed: 150, growth: 1, autoSpeed: 50 },
+            medium: { speed: 100, growth: 2, autoSpeed: 35 },
+            hard: { speed: 70, growth: 3, autoSpeed: 25 }
         };
 
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
         const gridSize = 20;
         const tileCount = canvas.width / gridSize;
+        const totalCells = tileCount * tileCount;
 
         let snake = [];
-        let food = {};
+        let food = null;
         let direction = 'right';
         let nextDirection = 'right';
-        let gameLoop;
+        let gameLoop = null;
         let score = 0;
-        let highScore = localStorage.getItem('snakeHighScore') || 0;
+        let highScore = Number(localStorage.getItem('snakeHighScore')) || 0;
         let isPaused = false;
+        let gameEnded = false;
         let currentDifficulty = 'easy';
         let gameStarted = false;
         let isAutoDriving = false;
-        let autoDriveInterval;
 
         document.getElementById('highScore').textContent = highScore;
+
+        /* ==================== 自动驾驶 AI：哈密顿环 + 抄近道 ====================
+         * 目标：永不撞墙、永不撞自己，并且必然吃完全部食物（理论保证，100% 通关）。
+         *
+         * 做法：
+         * 1. 给棋盘的每个格子排一个“环序号”，相邻序号首尾相接，形成一条恰好经过
+         *    所有格子的环（哈密顿环）；
+         * 2. 让蛇身始终满足不变式：从尾到头，各格环序号沿环前进方向严格递增；
+         * 3. 蛇头每步只走到“环上位于头前方、且没有越过新尾巴”的相邻合法格：
+         *      - 沿环走一步永远符合条件，所以永远有合法步 => 永远不会撞墙/撞自己；
+         *      - 条件满足时优先“抄近道”跳向更靠前的相邻格，让到食物的环距离 P 每步严格变小；
+         *      - P 严格递减 => 最多 P 步必然吃到食物；吃完继续，直到填满全部 400 格；
+         * 4. 多个近道都合法时，用“只看前方（环序号递增）的最短路”估计剩余步数，挑最快的那条；
+         * 5. 兜底：若玩家先手动玩过、破坏了不变式，临时用“追尾巴”安全走法过渡。
+         * ====================================================================== */
+        const SnakeAI = (function () {
+            const DIRS = [
+                { name: 'up', dx: 0, dy: -1 },
+                { name: 'down', dx: 0, dy: 1 },
+                { name: 'left', dx: -1, dy: 0 },
+                { name: 'right', dx: 1, dy: 0 }
+            ];
+
+            let size = 0;
+            let total = 0;
+            let order = null; // order[y][x] = 该格在哈密顿环上的序号
+
+            // 构造哈密顿环：从右上角出发，第一行向左走，中间各行来回蛇形，
+            // 最右一列作为回程通道向上走回起点
+            function init(gridSize) {
+                size = gridSize;
+                total = size * size;
+                order = [];
+                for (let y = 0; y < size; y++) order.push(new Array(size).fill(-1));
+                let k = 0;
+                const put = (x, y) => { order[y][x] = k++; };
+                put(size - 1, 0);
+                for (let x = size - 2; x >= 0; x--) put(x, 0);
+                for (let y = 1; y < size; y++) {
+                    if (y % 2 === 1) {
+                        for (let x = 0; x <= size - 2; x++) put(x, y);
+                    } else {
+                        for (let x = size - 2; x >= 0; x--) put(x, y);
+                    }
+                }
+                put(size - 1, size - 1);
+                for (let y = size - 2; y >= 1; y--) put(size - 1, y);
+            }
+
+            const fwd = (from, to) => (to - from + total) % total;
+            const key = (x, y) => y * size + x;
+            const inBounds = (x, y) => x >= 0 && y >= 0 && x < size && y < size;
+
+            // 不变式：从尾到头，各格到尾巴的环距离严格递增
+            function invariantHolds(snake) {
+                const L = snake.length;
+                const pTail = order[snake[L - 1].y][snake[L - 1].x];
+                let prev = 0;
+                for (let i = L - 2; i >= 0; i--) {
+                    const d = fwd(pTail, order[snake[i].y][snake[i].x]);
+                    if (d <= prev) return false;
+                    prev = d;
+                }
+                return true;
+            }
+
+            // 主策略：沿环 + 抄近道
+            function chooseByCycle(snake, food) {
+                const L = snake.length;
+                if (L < 3 || !food || !invariantHolds(snake)) return null;
+                const head = snake[0];
+                const tail = snake[L - 1];
+                const beforeTail = snake[L - 2];
+                const p = order[head.y][head.x];
+
+                // 除尾巴外都是障碍（尾巴这一步会让位）
+                const blocked = new Set();
+                for (let i = 0; i < L - 1; i++) blocked.add(key(snake[i].x, snake[i].y));
+
+                // 把棋盘按“离蛇头的环前进距离 h”展开：h 越大表示在环上越靠前
+                const cellAtH = new Array(total);
+                for (let y = 0; y < size; y++) {
+                    for (let x = 0; x < size; x++) cellAtH[fwd(p, order[y][x])] = { x, y };
+                }
+                const foodH = fwd(p, order[food.y][food.x]); // 当前到食物的环距离 P
+
+                // distH[h] = 忽略蛇身（它会随前进让位）时，从 h 位置只走“环序号递增”
+                // 的相邻格，到食物最少几步。只用于在合法近道里挑更快的，不负责安全。
+                const distH = new Array(total).fill(Infinity);
+                for (let h = total - 1; h >= 0; h--) {
+                    if (h === foodH) { distH[h] = 0; continue; }
+                    const c = cellAtH[h];
+                    let best = Infinity;
+                    for (let d = 0; d < 4; d++) {
+                        const nx = c.x + DIRS[d].dx, ny = c.y + DIRS[d].dy;
+                        if (!inBounds(nx, ny)) continue;
+                        const h2 = fwd(p, order[ny][nx]);
+                        if (h2 > h && distH[h2] + 1 < best) best = distH[h2] + 1;
+                    }
+                    distH[h] = best;
+                }
+
+                let best = null;
+                for (let d = 0; d < 4; d++) {
+                    const nx = head.x + DIRS[d].dx, ny = head.y + DIRS[d].dy;
+                    if (!inBounds(nx, ny)) continue;
+                    if (blocked.has(key(nx, ny))) continue;
+
+                    const step = fwd(p, order[ny][nx]);
+                    if (step < 1 || step > foodH) continue; // 不能越过食物绕圈：保证环距离每步严格变小
+                    const eats = nx === food.x && ny === food.y;
+                    // 这一步之后的新尾巴：吃到食物尾巴不动，否则尾巴前进一步
+                    const newTail = eats ? tail : beforeTail;
+                    const limit = fwd(p, order[newTail.y][newTail.x]);
+                    if (step > limit - 1) continue; // 越过新尾巴会破坏蛇身顺序，禁止
+
+                    const cost = distH[step];
+                    if (!best || cost < best.cost || (cost === best.cost && step > best.step)) {
+                        best = { dir: DIRS[d].name, cost, step };
+                    }
+                }
+                return best ? best.dir : null;
+            }
+
+            /* ------- 兜底策略：仅当玩家手动操作过、不变式被破坏时启用 ------- */
+
+            // 蛇头能否沿空格摸到蛇尾（尾巴格算到达目标，其余蛇身为障碍）
+            function canReachTail(snake) {
+                const L = snake.length;
+                if (L < 2) return true;
+                const tailK = key(snake[L - 1].x, snake[L - 1].y);
+                const blocked = new Uint8Array(total);
+                for (let i = 0; i < L - 1; i++) blocked[key(snake[i].x, snake[i].y)] = 1;
+                const head = snake[0];
+                const seen = new Uint8Array(total);
+                const queue = new Int32Array(total);
+                let qh = 0, qt = 0;
+                for (let d = 0; d < 4; d++) {
+                    const nx = head.x + DIRS[d].dx, ny = head.y + DIRS[d].dy;
+                    if (!inBounds(nx, ny)) continue;
+                    const k = key(nx, ny);
+                    if (k === tailK) return true;
+                    if (blocked[k] || seen[k]) continue;
+                    seen[k] = 1;
+                    queue[qt++] = k;
+                }
+                while (qh < qt) {
+                    const cur = queue[qh++];
+                    const cx = cur % size, cy = (cur - cx) / size;
+                    for (let d = 0; d < 4; d++) {
+                        const nx = cx + DIRS[d].dx, ny = cy + DIRS[d].dy;
+                        if (!inBounds(nx, ny)) continue;
+                        const k = key(nx, ny);
+                        if (k === tailK) return true;
+                        if (blocked[k] || seen[k]) continue;
+                        seen[k] = 1;
+                        queue[qt++] = k;
+                    }
+                }
+                return false;
+            }
+
+            // 蛇头能自由到达的空格数（蛇身全部算障碍）
+            function freeArea(snake) {
+                const blocked = new Uint8Array(total);
+                for (let i = 0; i < snake.length; i++) blocked[key(snake[i].x, snake[i].y)] = 1;
+                const head = snake[0];
+                const seen = new Uint8Array(total);
+                const queue = new Int32Array(total);
+                let qh = 0, qt = 0, area = 0;
+                for (let d = 0; d < 4; d++) {
+                    const nx = head.x + DIRS[d].dx, ny = head.y + DIRS[d].dy;
+                    if (!inBounds(nx, ny)) continue;
+                    const k = key(nx, ny);
+                    if (blocked[k] || seen[k]) continue;
+                    seen[k] = 1;
+                    queue[qt++] = k;
+                }
+                while (qh < qt) {
+                    const cur = queue[qh++];
+                    area++;
+                    const cx = cur % size, cy = (cur - cx) / size;
+                    for (let d = 0; d < 4; d++) {
+                        const nx = cx + DIRS[d].dx, ny = cy + DIRS[d].dy;
+                        if (!inBounds(nx, ny)) continue;
+                        const k = key(nx, ny);
+                        if (blocked[k] || seen[k]) continue;
+                        seen[k] = 1;
+                        queue[qt++] = k;
+                    }
+                }
+                return area;
+            }
+
+            // 蛇头到食物的最短空格距离（尾巴可通行），不通返回 Infinity
+            function foodDistance(snake, food) {
+                if (!food) return Infinity;
+                const blocked = new Uint8Array(total);
+                for (let i = 0; i < snake.length - 1; i++) blocked[key(snake[i].x, snake[i].y)] = 1;
+                const head = snake[0];
+                const foodK = key(food.x, food.y);
+                const dist = new Int16Array(total).fill(-1);
+                const queue = new Int32Array(total);
+                let qh = 0, qt = 0;
+                const startK = key(head.x, head.y);
+                dist[startK] = 0;
+                queue[qt++] = startK;
+                while (qh < qt) {
+                    const cur = queue[qh++];
+                    if (cur === foodK) return dist[cur];
+                    const cx = cur % size, cy = (cur - cx) / size;
+                    for (let d = 0; d < 4; d++) {
+                        const nx = cx + DIRS[d].dx, ny = cy + DIRS[d].dy;
+                        if (!inBounds(nx, ny)) continue;
+                        const k = key(nx, ny);
+                        if (dist[k] !== -1 || blocked[k]) continue;
+                        dist[k] = dist[cur] + 1;
+                        queue[qt++] = k;
+                    }
+                }
+                return Infinity;
+            }
+
+            function chooseSafeFallback(snake, food) {
+                const L = snake.length;
+                const head = snake[0];
+                const blocked = new Uint8Array(total);
+                for (let i = 0; i < L - 1; i++) blocked[key(snake[i].x, snake[i].y)] = 1;
+                let best = null;
+                for (let d = 0; d < 4; d++) {
+                    const nx = head.x + DIRS[d].dx, ny = head.y + DIRS[d].dy;
+                    if (!inBounds(nx, ny) || blocked[key(nx, ny)]) continue;
+                    const eats = !!food && nx === food.x && ny === food.y;
+                    const next = [{ x: nx, y: ny }].concat(snake);
+                    if (!eats) next.pop();
+                    const safeTail = canReachTail(next);
+                    const area = freeArea(next);
+                    const dist = eats ? 0 : foodDistance(next, food);
+                    // 优先级：吃完仍能摸到尾巴 > 安全进食 > 剩余空间大 > 离食物近
+                    const score =
+                        (safeTail ? 1e12 : 0) +
+                        (safeTail && eats ? 1e11 : 0) +
+                        area * 1e5 -
+                        (dist === Infinity ? 1e5 : dist);
+                    if (!best || score > best.score) best = { dir: DIRS[d].name, score };
+                }
+                return best ? best.dir : null;
+            }
+
+            function nextDirection(snake, food) {
+                if (!order) return null;
+                const dir = chooseByCycle(snake, food);
+                return dir || chooseSafeFallback(snake, food);
+            }
+
+            return { init, nextDirection };
+        })();
+        /* ================================ AI 结束 ================================ */
+
+        SnakeAI.init(tileCount);
 
         function initGame() {
             snake = [
@@ -238,24 +500,24 @@
             direction = 'right';
             nextDirection = 'right';
             score = 0;
+            gameEnded = false;
             document.getElementById('currentScore').textContent = score;
             generateFood();
             draw();
         }
 
+        // 从所有空格中随机挑一个，棋盘快满时也不会卡死
         function generateFood() {
-            food = {
-                x: Math.floor(Math.random() * tileCount),
-                y: Math.floor(Math.random() * tileCount)
-            };
-            
-            // 确保食物不会生成在蛇身上
-            while (snake.some(segment => segment.x === food.x && segment.y === food.y)) {
-                food = {
-                    x: Math.floor(Math.random() * tileCount),
-                    y: Math.floor(Math.random() * tileCount)
-                };
+            const occupied = new Set(snake.map(segment => segment.y * tileCount + segment.x));
+            const freeCells = [];
+            for (let y = 0; y < tileCount; y++) {
+                for (let x = 0; x < tileCount; x++) {
+                    if (!occupied.has(y * tileCount + x)) freeCells.push({ x, y });
+                }
             }
+            food = freeCells.length > 0
+                ? freeCells[Math.floor(Math.random() * freeCells.length)]
+                : null;
         }
 
         function draw() {
@@ -277,16 +539,18 @@
             }
 
             // 绘制食物
-            ctx.fillStyle = '#ff4757';
-            ctx.beginPath();
-            ctx.arc(
-                food.x * gridSize + gridSize / 2,
-                food.y * gridSize + gridSize / 2,
-                gridSize / 2 - 2,
-                0,
-                Math.PI * 2
-            );
-            ctx.fill();
+            if (food) {
+                ctx.fillStyle = '#ff4757';
+                ctx.beginPath();
+                ctx.arc(
+                    food.x * gridSize + gridSize / 2,
+                    food.y * gridSize + gridSize / 2,
+                    gridSize / 2 - 2,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.fill();
+            }
 
             // 绘制蛇
             snake.forEach((segment, index) => {
@@ -296,6 +560,11 @@
         }
 
         function moveSnake() {
+            // 自动驾驶：每个游戏节拍同步算一次方向，不会因为定时器错拍而走错
+            if (isAutoDriving) {
+                const aiDir = SnakeAI.nextDirection(snake, food);
+                if (aiDir) nextDirection = aiDir;
+            }
             direction = nextDirection;
             const head = { ...snake[0] };
 
@@ -312,22 +581,29 @@
                 return;
             }
 
-            // 检查是否撞到自己
-            if (snake.some(segment => segment.x === head.x && segment.y === head.y)) {
-                gameOver();
-                return;
+            // 检查是否撞到自己（尾巴下一步会让位，不算障碍）
+            for (let i = 0; i < snake.length - 1; i++) {
+                if (snake[i].x === head.x && snake[i].y === head.y) {
+                    gameOver();
+                    return;
+                }
             }
 
             snake.unshift(head);
 
             // 检查是否吃到食物
-            if (head.x === food.x && head.y === food.y) {
+            if (food && head.x === food.x && head.y === food.y) {
                 score += DIFFICULTY_CONFIG[currentDifficulty].growth;
                 document.getElementById('currentScore').textContent = score;
-                if (score > highScore) {
+                // 自动驾驶的成绩不计入“最高分数”，避免 AI 通关把人工记录刷满
+                if (!isAutoDriving && score > highScore) {
                     highScore = score;
                     localStorage.setItem('snakeHighScore', highScore);
                     document.getElementById('highScore').textContent = highScore;
+                }
+                if (snake.length >= totalCells) {
+                    win();
+                    return;
                 }
                 generateFood();
             } else {
@@ -337,32 +613,58 @@
             draw();
         }
 
-        function gameOver() {
+        function stopGame() {
             clearInterval(gameLoop);
-            if (isAutoDriving) {
-                clearInterval(autoDriveInterval);
-            }
+            gameLoop = null;
             gameStarted = false;
+            isPaused = false;
             isAutoDriving = false;
             document.getElementById('startBtn').disabled = false;
             document.getElementById('pauseBtn').disabled = true;
+            document.getElementById('pauseBtn').textContent = '暂停';
             document.getElementById('autoDriveBtn').classList.remove('auto-driving');
+        }
+
+        function gameOver() {
+            gameEnded = true;
+            stopGame();
             alert(`游戏结束！得分：${score}`);
+        }
+
+        function win() {
+            draw();
+            stopGame();
+            alert(`🎉 完美通关！蛇填满了全部 ${totalCells} 格，得分：${score}`);
+            initGame();
+        }
+
+        function tickInterval() {
+            const cfg = DIFFICULTY_CONFIG[currentDifficulty];
+            return isAutoDriving ? cfg.autoSpeed : cfg.speed;
+        }
+
+        // 重新启动节拍定时器（切换自动驾驶 / 暂停恢复时用，保证节拍和模式一致）
+        function resetLoop() {
+            clearInterval(gameLoop);
+            gameLoop = setInterval(moveSnake, tickInterval());
         }
 
         function startGame() {
             if (!gameStarted) {
+                if (gameEnded) initGame();
                 gameStarted = true;
+                isPaused = false;
                 document.getElementById('startBtn').disabled = true;
                 document.getElementById('pauseBtn').disabled = false;
-                gameLoop = setInterval(moveSnake, DIFFICULTY_CONFIG[currentDifficulty].speed);
+                document.getElementById('pauseBtn').textContent = '暂停';
+                resetLoop();
             }
         }
 
         function togglePause() {
             if (gameStarted) {
                 if (isPaused) {
-                    gameLoop = setInterval(moveSnake, DIFFICULTY_CONFIG[currentDifficulty].speed);
+                    resetLoop();
                     document.getElementById('pauseBtn').textContent = '暂停';
                 } else {
                     clearInterval(gameLoop);
@@ -373,24 +675,24 @@
         }
 
         function restartGame() {
-            clearInterval(gameLoop);
-            gameStarted = false;
-            isPaused = false;
-            document.getElementById('startBtn').disabled = false;
-            document.getElementById('pauseBtn').disabled = true;
-            document.getElementById('pauseBtn').textContent = '暂停';
+            const keepAuto = isAutoDriving;
+            stopGame();
+            if (keepAuto) {
+                isAutoDriving = true;
+                document.getElementById('autoDriveBtn').classList.add('auto-driving');
+            }
             initGame();
         }
 
-        function setDifficulty(difficulty) {
+        function setDifficulty(difficulty, btn) {
             currentDifficulty = difficulty;
-            
+
             // 更新按钮状态
-            document.querySelectorAll('.difficulty-btn').forEach(btn => {
-                btn.classList.remove('active');
+            document.querySelectorAll('.difficulty-btn').forEach(b => {
+                b.classList.remove('active');
             });
-            event.target.classList.add('active');
-            
+            if (btn) btn.classList.add('active');
+
             // 如果游戏正在进行，重新开始
             if (gameStarted) {
                 restartGame();
@@ -399,230 +701,30 @@
 
         function toggleAutoDrive() {
             const autoDriveBtn = document.getElementById('autoDriveBtn');
-            if (!gameStarted) return;
-            
+            // 还没开始时点自动驾驶：直接以自动模式开局
+            if (!gameStarted) {
+                isAutoDriving = true;
+                autoDriveBtn.classList.add('auto-driving');
+                startGame();
+                return;
+            }
+
             isAutoDriving = !isAutoDriving;
-            autoDriveBtn.classList.toggle('auto-driving');
-            
+            autoDriveBtn.classList.toggle('auto-driving', isAutoDriving);
+
             if (isAutoDriving) {
-                autoDriveInterval = setInterval(autoDrive, 100);
-            } else {
-                clearInterval(autoDriveInterval);
+                // 立即同步一次方向，不等下一个节拍
+                const aiDir = SnakeAI.nextDirection(snake, food);
+                if (aiDir) nextDirection = aiDir;
             }
-        }
-
-        function findPathToFood(start, target) {
-            // 直接计算到食物的方向
-            const dx = target.x - start.x;
-            const dy = target.y - start.y;
-            
-            // 获取所有可能的移动方向
-            const possibleMoves = [
-                { x: start.x + (dx > 0 ? 1 : -1), y: start.y }, // 水平移动
-                { x: start.x, y: start.y + (dy > 0 ? 1 : -1) }, // 垂直移动
-                { x: start.x - (dx > 0 ? 1 : -1), y: start.y }, // 反向水平
-                { x: start.x, y: start.y - (dy > 0 ? 1 : -1) }  // 反向垂直
-            ];
-            
-            // 评估每个可能的移动
-            const moves = possibleMoves.map(move => ({
-                move,
-                isValid: isValidMove(move),
-                isDeadEnd: isDeadEnd(move),
-                distance: Math.abs(move.x - target.x) + Math.abs(move.y - target.y),
-                wallDist: getWallDistance(move)
-            }));
-            
-            // 过滤出有效的移动
-            const validMoves = moves.filter(m => m.isValid && !m.isDeadEnd);
-            
-            if (validMoves.length > 0) {
-                // 优先选择距离食物最近的移动，同时考虑墙壁距离
-                validMoves.sort((a, b) => {
-                    const scoreA = a.distance + (tileCount - a.wallDist) * 0.5;
-                    const scoreB = b.distance + (tileCount - b.wallDist) * 0.5;
-                    return scoreA - scoreB;
-                });
-                return [start, validMoves[0].move];
-            }
-            
-            // 如果没有有效的移动，尝试不检查死胡同的移动
-            const safeMoves = moves.filter(m => m.isValid);
-            if (safeMoves.length > 0) {
-                safeMoves.sort((a, b) => {
-                    const scoreA = a.distance + (tileCount - a.wallDist) * 0.5;
-                    const scoreB = b.distance + (tileCount - b.wallDist) * 0.5;
-                    return scoreA - scoreB;
-                });
-                return [start, safeMoves[0].move];
-            }
-            
-            // 如果都不可行，寻找一个安全的移动方向
-            return findSafestSingleStep(start);
-        }
-
-        function isDeadEnd(pos) {
-            // 检查是否是死胡同
-            const directions = [
-                { dx: 0, dy: -1 },
-                { dx: 0, dy: 1 },
-                { dx: -1, dy: 0 },
-                { dx: 1, dy: 0 }
-            ];
-            
-            let blockedDirections = 0;
-            let availableDirections = [];
-            
-            for (const dir of directions) {
-                const next = {
-                    x: pos.x + dir.dx,
-                    y: pos.y + dir.dy
-                };
-                
-                if (!isValidMove(next)) {
-                    blockedDirections++;
-                } else {
-                    availableDirections.push(next);
-                }
-            }
-            
-            // 如果三个方向被堵住，检查剩余方向是否是死胡同
-            if (blockedDirections >= 3) {
-                return true;
-            }
-            
-            // 如果两个方向被堵住，检查剩余方向是否安全
-            if (blockedDirections === 2) {
-                // 检查剩余方向是否都是死胡同
-                return availableDirections.every(next => {
-                    let nextBlocked = 0;
-                    for (const dir of directions) {
-                        const nextNext = {
-                            x: next.x + dir.dx,
-                            y: next.y + dir.dy
-                        };
-                        if (!isValidMove(nextNext)) {
-                            nextBlocked++;
-                        }
-                    }
-                    return nextBlocked >= 3;
-                });
-            }
-            
-            return false;
-        }
-
-        function findSafestSingleStep(start) {
-            const directions = [
-                { dir: 'up', dx: 0, dy: -1 },
-                { dir: 'down', dx: 0, dy: 1 },
-                { dir: 'left', dx: -1, dy: 0 },
-                { dir: 'right', dx: 1, dy: 0 }
-            ];
-            
-            // 评估每个方向的安全性
-            const directionScores = directions.map(({ dir, dx, dy }) => {
-                const next = { x: start.x + dx, y: start.y + dy };
-                if (!isValidMove(next)) {
-                    return { dir, score: -1 };
-                }
-                
-                // 计算到墙壁的距离和是否是死胡同
-                const wallDist = getWallDistance(next);
-                const deadEnd = isDeadEnd(next);
-                
-                // 评分：优先选择远离墙壁且不是死胡同的方向
-                return { 
-                    dir, 
-                    score: wallDist * (deadEnd ? 0.5 : 1)
-                };
-            });
-            
-            // 选择得分最高的方向
-            directionScores.sort((a, b) => b.score - a.score);
-            const bestDir = directionScores[0];
-            
-            if (bestDir.score > 0) {
-                const next = {
-                    x: start.x + directions.find(d => d.dir === bestDir.dir).dx,
-                    y: start.y + directions.find(d => d.dir === bestDir.dir).dy
-                };
-                return [start, next];
-            }
-            
-            return null;
-        }
-
-        function getWallDistance(pos) {
-            return Math.min(
-                pos.x,
-                pos.y,
-                tileCount - 1 - pos.x,
-                tileCount - 1 - pos.y
-            );
-        }
-
-        function isValidMove(pos) {
-            // 检查是否在边界内
-            if (pos.x < 0 || pos.x >= tileCount || pos.y < 0 || pos.y >= tileCount) {
-                return false;
-            }
-            
-            // 检查是否撞到蛇身
-            return !snake.some(segment => segment.x === pos.x && segment.y === pos.y);
-        }
-
-        function autoDrive() {
-            if (!gameStarted || isPaused) return;
-            
-            const head = snake[0];
-            const path = findPathToFood(head, food);
-            
-            if (path && path.length > 1) {
-                const nextMove = path[1];
-                const dx = nextMove.x - head.x;
-                const dy = nextMove.y - head.y;
-                
-                if (dx === 0 && dy === -1) nextDirection = 'up';
-                else if (dx === 0 && dy === 1) nextDirection = 'down';
-                else if (dx === -1 && dy === 0) nextDirection = 'left';
-                else if (dx === 1 && dy === 0) nextDirection = 'right';
-            } else {
-                // 如果找不到路径，尝试寻找最安全的方向
-                const safeDirection = findSafestDirection();
-                if (safeDirection) {
-                    nextDirection = safeDirection;
-                }
-            }
-        }
-
-        function findSafestDirection() {
-            const head = snake[0];
-            const directions = [
-                { dir: 'up', dx: 0, dy: -1 },
-                { dir: 'down', dx: 0, dy: 1 },
-                { dir: 'left', dx: -1, dy: 0 },
-                { dir: 'right', dx: 1, dy: 0 }
-            ];
-            
-            // 评估每个方向的安全性
-            const directionScores = directions.map(({ dir, dx, dy }) => {
-                const next = { x: head.x + dx, y: head.y + dy };
-                if (!isValidMove(next)) {
-                    return { dir, score: -1 };
-                }
-                return { dir, score: 1 };
-            });
-            
-            // 选择得分最高的方向
-            directionScores.sort((a, b) => b.score - a.score);
-            return directionScores[0].score > 0 ? directionScores[0].dir : null;
+            // 节拍跟着模式切换（自动模式更快）
+            if (!isPaused) resetLoop();
         }
 
         // 键盘控制
         document.addEventListener('keydown', (event) => {
             if (!gameStarted) return;
-            
+
             switch (event.key) {
                 case 'ArrowUp':
                     if (direction !== 'down') nextDirection = 'up';
@@ -654,13 +756,13 @@
 
         canvas.addEventListener('touchend', (event) => {
             if (!gameStarted) return;
-            
+
             const touchEndX = event.changedTouches[0].clientX;
             const touchEndY = event.changedTouches[0].clientY;
-            
+
             const deltaX = touchEndX - touchStartX;
             const deltaY = touchEndY - touchStartY;
-            
+
             if (Math.abs(deltaX) > Math.abs(deltaY)) {
                 if (deltaX > 0 && direction !== 'left') nextDirection = 'right';
                 else if (deltaX < 0 && direction !== 'right') nextDirection = 'left';
