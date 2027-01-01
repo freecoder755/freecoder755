@@ -1,0 +1,1315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#fff6e6">
+<title>合成大西瓜 - 益智小游戏集合</title>
+<style>
+    * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+    }
+    body {
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        background: linear-gradient(180deg, #fff6e6 0%, #fdebd3 100%);
+        color: #4a3520;
+        min-height: 100vh;
+        display: flex;
+        justify-content: center;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+        overscroll-behavior: none;
+    }
+    .app {
+        width: 100%;
+        max-width: 404px;
+        padding: 10px 14px 18px;
+        display: flex;
+        flex-direction: column;
+    }
+    .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 38px;
+        margin-bottom: 8px;
+    }
+    .back {
+        color: #a17a52;
+        text-decoration: none;
+        font-size: 14px;
+        padding: 6px 10px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.72);
+    }
+    .back:active { background: #fff; }
+    .title {
+        font-size: 18px;
+        font-weight: 700;
+        color: #6b4423;
+        letter-spacing: 0.5px;
+    }
+    .mute-btn {
+        width: 36px;
+        height: 36px;
+        border-radius: 12px;
+        border: none;
+        background: rgba(255, 255, 255, 0.78);
+        font-size: 17px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        box-shadow: 0 2px 6px rgba(190, 140, 80, 0.15);
+    }
+    .mute-btn:active { transform: scale(0.94); }
+    .hud {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 8px;
+    }
+    .hud-card {
+        background: #fff;
+        border-radius: 14px;
+        padding: 6px 12px;
+        box-shadow: 0 3px 10px rgba(190, 140, 80, 0.12);
+        flex: 1;
+        min-width: 0;
+    }
+    .hud-card .label {
+        font-size: 11px;
+        color: #b39a7e;
+        line-height: 1.3;
+    }
+    .hud-card .value {
+        font-size: 19px;
+        font-weight: 700;
+        color: #6b4423;
+        line-height: 1.25;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+    .hud-card.small .value { font-size: 16px; }
+    .hud-card.next {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+    }
+    .hud-card.next .label { line-height: 1; }
+    .next-fruit {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+        background: #ffe0e3;
+    }
+    .board-wrap {
+        position: relative;
+        background: #fff;
+        border-radius: 22px;
+        padding: 6px;
+        box-shadow: 0 10px 26px rgba(190, 140, 80, 0.16);
+    }
+    canvas {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: 16px;
+        touch-action: none;
+        cursor: grab;
+    }
+    canvas:active { cursor: grabbing; }
+    .overlay {
+        position: absolute;
+        inset: 0;
+        border-radius: 22px;
+        background: rgba(255, 248, 238, 0.84);
+        -webkit-backdrop-filter: blur(5px);
+        backdrop-filter: blur(5px);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        z-index: 5;
+    }
+    .overlay.show { display: flex; }
+    .panel {
+        background: #fff;
+        border-radius: 20px;
+        padding: 20px 20px 18px;
+        text-align: center;
+        box-shadow: 0 12px 32px rgba(170, 110, 50, 0.22);
+        max-width: 300px;
+        width: 100%;
+        animation: pop-in 0.28s cubic-bezier(0.2, 1.4, 0.4, 1);
+    }
+    @keyframes pop-in {
+        from { transform: scale(0.82); opacity: 0; }
+        to { transform: scale(1); opacity: 1; }
+    }
+    .panel-emoji {
+        font-size: 46px;
+        line-height: 1.1;
+        margin-bottom: 6px;
+    }
+    .panel h2 {
+        font-size: 19px;
+        color: #5a3a1e;
+        margin-bottom: 6px;
+    }
+    .panel-desc {
+        font-size: 13px;
+        color: #9a8168;
+        line-height: 1.55;
+        margin-bottom: 14px;
+    }
+    .stats {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 16px;
+    }
+    .stat {
+        flex: 1;
+        background: #fff6e8;
+        border-radius: 12px;
+        padding: 8px 4px;
+    }
+    .stat span {
+        display: block;
+        font-size: 11px;
+        color: #b39a7e;
+    }
+    .stat b {
+        display: block;
+        font-size: 17px;
+        color: #6b4423;
+        margin-top: 2px;
+        font-variant-numeric: tabular-nums;
+    }
+    .panel-actions {
+        display: flex;
+        gap: 10px;
+    }
+    .btn {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 11px 10px;
+        border-radius: 999px;
+        border: none;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        font-family: inherit;
+    }
+    .btn.primary {
+        background: #ff8a3d;
+        color: #fff;
+        box-shadow: 0 4px 10px rgba(255, 138, 61, 0.35);
+    }
+    .btn.primary:active { transform: translateY(1px); }
+    .btn:not(.primary) {
+        background: #fff3e3;
+        color: #a8784a;
+    }
+    .chain {
+        display: flex;
+        justify-content: center;
+        gap: 3px;
+        margin: 10px 2px 2px;
+    }
+    .chain-item {
+        width: 27px;
+        height: 27px;
+        border-radius: 50%;
+        background: #f3ece1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 14px;
+        opacity: 0.45;
+        filter: grayscale(0.7);
+        transition: opacity 0.25s, filter 0.25s, transform 0.25s;
+    }
+    .chain-item.got {
+        opacity: 1;
+        filter: none;
+        transform: scale(1.06);
+    }
+    .hint {
+        text-align: center;
+        font-size: 12px;
+        color: #a98f73;
+        margin-top: 8px;
+        line-height: 1.5;
+    }
+    @media (max-width: 360px) {
+        .app { padding: 8px 10px 14px; }
+        .title { font-size: 16px; }
+        .hud-card { padding: 5px 9px; }
+        .hud-card .value { font-size: 17px; }
+        .chain-item { width: 24px; height: 24px; font-size: 13px; }
+    }
+    @media (max-height: 700px) {
+        .chain { display: none; }
+        .hint { margin-top: 4px; font-size: 11px; }
+    }
+</style>
+</head>
+<body>
+<div class="app">
+    <div class="topbar">
+        <a class="back" href="../index.html">← 返回主页</a>
+        <div class="title">🍉 合成大西瓜</div>
+        <button class="mute-btn" id="muteBtn" type="button" aria-label="声音开关">🔊</button>
+    </div>
+
+    <div class="hud">
+        <div class="hud-card">
+            <div class="label">分数</div>
+            <div class="value" id="scoreVal">0</div>
+        </div>
+        <div class="hud-card small">
+            <div class="label">最高分</div>
+            <div class="value" id="bestVal">0</div>
+        </div>
+        <div class="hud-card next">
+            <div class="label">下一个</div>
+            <div class="next-fruit" id="nextFruit">🍒</div>
+        </div>
+    </div>
+
+    <div class="board-wrap">
+        <canvas id="game" width="400" height="608"></canvas>
+        <div class="overlay" id="overlay">
+            <div class="panel">
+                <div class="panel-emoji" id="panelEmoji">🍉</div>
+                <h2 id="panelTitle">恭喜合成大西瓜！</h2>
+                <p class="panel-desc" id="panelDesc"></p>
+                <div class="stats">
+                    <div class="stat"><span>得分</span><b id="panelScore">0</b></div>
+                    <div class="stat"><span>最高分</span><b id="panelBest">0</b></div>
+                    <div class="stat"><span>用时</span><b id="panelTime">0:00</b></div>
+                </div>
+                <div class="panel-actions">
+                    <button class="btn primary" id="againBtn" type="button">再来一局</button>
+                    <a class="btn" href="../index.html">返回主页</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="chain" id="chain">
+        <span class="chain-item" id="chain0" title="樱桃">🍒</span>
+        <span class="chain-item" id="chain1" title="草莓">🍓</span>
+        <span class="chain-item" id="chain2" title="葡萄">🍇</span>
+        <span class="chain-item" id="chain3" title="橘子">🍊</span>
+        <span class="chain-item" id="chain4" title="柠檬">🍋</span>
+        <span class="chain-item" id="chain5" title="苹果">🍎</span>
+        <span class="chain-item" id="chain6" title="梨">🍐</span>
+        <span class="chain-item" id="chain7" title="桃子">🍑</span>
+        <span class="chain-item" id="chain8" title="菠萝">🍍</span>
+        <span class="chain-item" id="chain9" title="哈密瓜">🍈</span>
+        <span class="chain-item" id="chain10" title="西瓜">🍉</span>
+    </div>
+    <p class="hint">按住左右拖动，松手掉落 · 两个相同水果相碰会合成更大一级</p>
+</div>
+
+<script>
+(function () {
+    'use strict';
+
+    /* ==================== 基础配置 ==================== */
+    const VIEW_W = 400;              // 逻辑画布宽
+    const VIEW_H = 608;              // 逻辑画布高
+    const WALL_L = 20;               // 碗内左壁
+    const WALL_R = 380;              // 碗内右壁
+    const RIM_Y = 96;                // 碗口高度
+    const BOWL_R = (WALL_R - WALL_L) / 2; // 碗底半圆半径 180
+    const ARC_CX = (WALL_L + WALL_R) / 2; // 碗底圆心 x = 200
+    const ARC_CY = 418;              // 碗底圆心 y
+    const FLOOR_Y = ARC_CY + BOWL_R; // 碗底最低点 598
+    const SPAWN_Y = 52;              // 水果掉落起点（碗口上方）
+    const DANGER_Y = 122;            // 警戒线
+    const DROP_COOLDOWN = 0.5;       // 两次掉落间隔（秒）
+    const OVER_LIMIT = 2.0;          // 越线停留多久判负（秒）
+
+    const GRAVITY = 2100;            // 重力加速度（逻辑像素/秒²）
+    const MAX_SPEED = 1500;          // 限速，防穿透
+    const DT = 1 / 240;              // 物理固定步长
+    const MAX_STEPS = 8;             // 每帧最多补几步物理
+    const SOLVER_ITERS = 8;          // 每步碰撞迭代次数
+    const RESTITUTION = 0.05;        // 水果间弹性
+    const WALL_RESTITUTION = 0.10;   // 与碗壁的弹性
+    const FRICTION = 0.42;           // 摩擦系数
+    const CORRECTION = 0.45;         // 位置修正比例
+    const SLOP = 0.15;               // 允许的微小穿透
+
+    /* 11 级水果：半径逐级增大，西瓜直径 180 = 碗半径 */
+    const FRUITS = [
+        { name: '樱桃', r: 13, emoji: '🍒', color: '#e5484d', soft: '#ffe1e4' },
+        { name: '草莓', r: 17, emoji: '🍓', color: '#f0506e', soft: '#ffe2e9' },
+        { name: '葡萄', r: 22, emoji: '🍇', color: '#8e5bd4', soft: '#ece1ff' },
+        { name: '橘子', r: 28, emoji: '🍊', color: '#ff9f2e', soft: '#ffeed4' },
+        { name: '柠檬', r: 35, emoji: '🍋', color: '#e8c11c', soft: '#fff6cf' },
+        { name: '苹果', r: 42, emoji: '🍎', color: '#e23b3b', soft: '#ffe0e0' },
+        { name: '梨', r: 50, emoji: '🍐', color: '#a9c93a', soft: '#f0f6d4' },
+        { name: '桃子', r: 59, emoji: '🍑', color: '#ff8f6b', soft: '#ffe7dc' },
+        { name: '菠萝', r: 68, emoji: '🍍', color: '#f2b631', soft: '#fff0cc' },
+        { name: '哈密瓜', r: 78, emoji: '🍈', color: '#9dc75f', soft: '#e9f4d3' },
+        { name: '西瓜', r: 90, emoji: '🍉', color: '#3aa655', soft: '#dbf3e0' }
+    ];
+    const MAX_LEVEL = FRUITS.length - 1;   // 西瓜下标 10
+    const DROP_WEIGHTS = [28, 30, 24, 18]; // 前 4 级随机掉落权重
+
+    /* ==================== 元素引用与画布 ==================== */
+    const canvas = document.getElementById('game');
+    const overlayEl = document.getElementById('overlay');
+    const scoreEl = document.getElementById('scoreVal');
+    const bestEl = document.getElementById('bestVal');
+    const nextEl = document.getElementById('nextFruit');
+    const muteBtn = document.getElementById('muteBtn');
+    const againBtn = document.getElementById('againBtn');
+    const panelEmojiEl = document.getElementById('panelEmoji');
+    const panelTitleEl = document.getElementById('panelTitle');
+    const panelDescEl = document.getElementById('panelDesc');
+    const panelScoreEl = document.getElementById('panelScore');
+    const panelBestEl = document.getElementById('panelBest');
+    const panelTimeEl = document.getElementById('panelTime');
+    const chainEls = [];
+    for (let i = 0; i < FRUITS.length; i++) chainEls.push(document.getElementById('chain' + i));
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.width = Math.round(VIEW_W * dpr);
+    canvas.height = Math.round(VIEW_H * dpr);
+    const gctx = canvas.getContext('2d');
+
+    /* ==================== 存档 ==================== */
+    let best = 0;
+    let muted = false;
+    try {
+        best = parseInt(localStorage.getItem('watermelonBest') || '0', 10) || 0;
+        muted = localStorage.getItem('watermelonMuted') === '1';
+    } catch (e) { /* 忽略无痕模式等异常 */ }
+
+    /* ==================== 游戏状态 ==================== */
+    let phase = 'playing';        // playing | winPending | overPending | win | over
+    let phaseTimer = 0;
+    let score = 0;
+    let recordAtStart = 0;
+    let discovered = 0;           // 已解锁的最大水果等级（用于底部图鉴点亮）
+    let currentType = 0;          // 待掉落的水果
+    let nextType = 0;             // 下一个预告
+    let aimX = VIEW_W / 2;        // 当前瞄准 x
+    let dragging = false;
+    let cooldown = 0;
+    let timeElapsed = 0;
+    let dangerLevel = 0;          // 0~1，用于警戒线闪烁
+    let animClock = 0;
+    let physicsAcc = 0;
+    let nextId = 1;
+    let fruits = [];
+    let particles = [];
+    let rings = [];
+    let floaters = [];
+    let confetti = [];
+
+    /* ==================== 工具函数 ==================== */
+    function clampAim(x, r) {
+        const lo = WALL_L + r + 1;
+        const hi = WALL_R - r - 1;
+        if (x < lo) x = lo;
+        if (x > hi) x = hi;
+        return x;
+    }
+
+    function pickDropType() {
+        const total = DROP_WEIGHTS[0] + DROP_WEIGHTS[1] + DROP_WEIGHTS[2] + DROP_WEIGHTS[3];
+        let roll = Math.random() * total;
+        for (let i = 0; i < DROP_WEIGHTS.length; i++) {
+            roll -= DROP_WEIGHTS[i];
+            if (roll < 0) return i;
+        }
+        return 0;
+    }
+
+    function makeFruit(type, x, y) {
+        return { id: nextId++, type: type, r: FRUITS[type].r, x: x, y: y, vx: 0, vy: 0, age: 0, over: 0 };
+    }
+
+    function fmtTime(sec) {
+        const s = Math.max(0, Math.floor(sec));
+        return Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + (s % 60);
+    }
+
+    /* ==================== 音效（WebAudio 现场合成，无外部文件） ==================== */
+    let audioCtx = null;
+
+    function ensureAudio() {
+        if (!audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) {
+                try { audioCtx = new AC(); } catch (e) { audioCtx = null; }
+            }
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+            try { audioCtx.resume(); } catch (e) { /* ignore */ }
+        }
+    }
+
+    function beep(freq, dur, type, vol, slideTo, delay) {
+        if (muted || !audioCtx) return;
+        const t0 = audioCtx.currentTime + (delay || 0);
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = type || 'sine';
+        osc.frequency.setValueAtTime(freq, t0);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(vol || 0.1, t0 + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        osc.connect(g);
+        g.connect(audioCtx.destination);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.03);
+    }
+
+    const sfx = {
+        drop: function () { beep(560, 0.07, 'triangle', 0.07, 330); },
+        merge: function (nt) {
+            const f = 220 * Math.pow(2, nt / 9);
+            beep(f, 0.16, 'sine', 0.13, f * 1.28);
+            beep(f * 2, 0.08, 'triangle', 0.04, null, 0.02);
+        },
+        click: function () { beep(660, 0.05, 'triangle', 0.06); },
+        win: function () {
+            const notes = [523.25, 659.25, 783.99, 1046.5];
+            for (let i = 0; i < notes.length; i++) beep(notes[i], 0.24, 'triangle', 0.12, null, i * 0.12);
+        },
+        lose: function () {
+            beep(320, 0.42, 'sawtooth', 0.05, 105);
+            beep(240, 0.3, 'sine', 0.06, 90, 0.05);
+        }
+    };
+
+    function vibrate(pattern) {
+        try {
+            if (navigator.vibrate) navigator.vibrate(pattern);
+        } catch (e) { /* ignore */ }
+    }
+
+    /* ==================== 物理：积分 ==================== */
+    function physicsStep(dt) {
+        const n = fruits.length;
+        for (let i = 0; i < n; i++) {
+            const f = fruits[i];
+            f.age += dt;
+            f.vy += GRAVITY * dt;
+            f.vx *= 0.9995;
+            f.vy *= 0.9995;
+            const sp2 = f.vx * f.vx + f.vy * f.vy;
+            if (sp2 > MAX_SPEED * MAX_SPEED) {
+                const k = MAX_SPEED / Math.sqrt(sp2);
+                f.vx *= k;
+                f.vy *= k;
+            }
+            f.x += f.vx * dt;
+            f.y += f.vy * dt;
+        }
+        for (let it = 0; it < SOLVER_ITERS; it++) {
+            // 先解水果之间的碰撞，再解碗壁 / 碗底，保证收尾时水果不会卡进碗壁
+            for (let i = 0; i < n; i++) {
+                const a = fruits[i];
+                for (let j = i + 1; j < n; j++) resolvePair(a, fruits[j]);
+            }
+            for (let i = 0; i < n; i++) resolveBounds(fruits[i]);
+        }
+        // 收尾再贴一次碗壁，消除最后一轮水果互推造成的穿透
+        for (let i = 0; i < n; i++) resolveBounds(fruits[i]);
+    }
+
+    /* 水果与碗壁 / 半圆碗底的碰撞 */
+    function resolveBounds(a) {
+        // 左右直壁
+        if (a.x - a.r < WALL_L) {
+            a.x = WALL_L + a.r;
+            if (a.vx < 0) {
+                const e = Math.abs(a.vx) < 45 ? 0 : WALL_RESTITUTION;
+                a.vx = -a.vx * e;
+                a.vy *= 0.985;
+            }
+        }
+        if (a.x + a.r > WALL_R) {
+            a.x = WALL_R - a.r;
+            if (a.vx > 0) {
+                const e = Math.abs(a.vx) < 45 ? 0 : WALL_RESTITUTION;
+                a.vx = -a.vx * e;
+                a.vy *= 0.985;
+            }
+        }
+        // 碗底圆弧（只处理圆心以下的半圆区域）
+        const dx = a.x - ARC_CX;
+        const dy = a.y - ARC_CY;
+        if (dy > 0) {
+            const d = Math.sqrt(dx * dx + dy * dy);
+            const maxD = BOWL_R - a.r;
+            if (d > maxD) {
+                const nx = d > 1e-6 ? dx / d : 0;
+                const ny = d > 1e-6 ? dy / d : 1;
+                const pen = d - maxD;
+                a.x -= nx * pen;
+                a.y -= ny * pen;
+                const vn = a.vx * nx + a.vy * ny;
+                if (vn > 0) {
+                    const e = vn < 45 ? 0 : WALL_RESTITUTION;
+                    a.vx -= (1 + e) * vn * nx;
+                    a.vy -= (1 + e) * vn * ny;
+                    // 沿圆弧切向摩擦（让水果自然滚向碗底）
+                    const tx = -ny;
+                    const ty = nx;
+                    const vt = a.vx * tx + a.vy * ty;
+                    const f = Math.min(1, FRICTION);
+                    a.vx -= vt * f * tx;
+                    a.vy -= vt * f * ty;
+                }
+            }
+        }
+    }
+
+    /* 两个水果之间的碰撞 */
+    function resolvePair(a, b) {
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const rs = a.r + b.r;
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= rs * rs) return;
+        let d = Math.sqrt(d2);
+        let nx, ny;
+        if (d < 1e-5) {
+            nx = 1;
+            ny = 0;
+            d = 0;
+        } else {
+            nx = dx / d;
+            ny = dy / d;
+        }
+        const pen = rs - d;
+        const ia = 1 / (a.r * a.r);
+        const ib = 1 / (b.r * b.r);
+        const sumI = ia + ib;
+
+        // 位置修正
+        const corr = Math.max(pen - SLOP, 0) * CORRECTION;
+        if (corr > 0) {
+            const ca = corr * ia / sumI;
+            const cb = corr * ib / sumI;
+            a.x -= nx * ca;
+            a.y -= ny * ca;
+            b.x += nx * cb;
+            b.y += ny * cb;
+        }
+
+        // 速度冲量
+        const rvx = b.vx - a.vx;
+        const rvy = b.vy - a.vy;
+        const vn = rvx * nx + rvy * ny;
+        if (vn < 0) {
+            const e = vn > -45 ? 0 : RESTITUTION;
+            const jn = -(1 + e) * vn / sumI;
+            a.vx -= jn * nx * ia;
+            a.vy -= jn * ny * ia;
+            b.vx += jn * nx * ib;
+            b.vy += jn * ny * ib;
+
+            // 切向摩擦
+            const tx = -ny;
+            const ty = nx;
+            const vt = (b.vx - a.vx) * tx + (b.vy - a.vy) * ty;
+            let jt = -vt / sumI;
+            const maxF = FRICTION * jn;
+            if (jt > maxF) jt = maxF;
+            else if (jt < -maxF) jt = -maxF;
+            a.vx -= jt * tx * ia;
+            a.vy -= jt * ty * ia;
+            b.vx += jt * tx * ib;
+            b.vy += jt * ty * ib;
+        }
+    }
+
+    /* ==================== 合成逻辑 ==================== */
+    function processMerges() {
+        const n = fruits.length;
+        if (n < 2) return;
+        const used = new Set();
+        const merges = [];
+        for (let i = 0; i < n; i++) {
+            const a = fruits[i];
+            if (a.type >= MAX_LEVEL || used.has(a.id)) continue;
+            for (let j = i + 1; j < n; j++) {
+                const b = fruits[j];
+                if (b.type !== a.type || used.has(b.id)) continue;
+                const rs = a.r + b.r + 0.8;
+                const dx = b.x - a.x;
+                const dy = b.y - a.y;
+                if (dx * dx + dy * dy <= rs * rs) {
+                    used.add(a.id);
+                    used.add(b.id);
+                    merges.push([a, b]);
+                    break;
+                }
+            }
+        }
+        if (!merges.length) return;
+
+        const dead = new Set();
+        for (let k = 0; k < merges.length; k++) {
+            dead.add(merges[k][0].id);
+            dead.add(merges[k][1].id);
+        }
+        fruits = fruits.filter(function (f) { return !dead.has(f.id); });
+        for (let k = 0; k < merges.length; k++) applyMerge(merges[k][0], merges[k][1]);
+    }
+
+    function applyMerge(a, b) {
+        const nt = a.type + 1;
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2;
+        const nf = makeFruit(nt, mx, my);
+        nf.vx = (a.vx + b.vx) / 2;
+        nf.vy = (a.vy + b.vy) / 2;
+        nf.age = 0.2; // 合成出来的果子不做“掉落弹入”缩放
+        resolveBounds(nf); // 新果变大后先贴回碗内，避免卡进碗壁一帧
+        fruits.push(nf);
+
+        const gain = nt * (nt + 1) / 2;
+        score += gain;
+        if (score > best) {
+            best = score;
+            try { localStorage.setItem('watermelonBest', String(best)); } catch (e) { /* ignore */ }
+        }
+        if (nt > discovered) discovered = nt;
+
+        spawnMergeFx(mx, my, nt, gain);
+        sfx.merge(nt);
+        vibrate(nt >= 8 ? 30 : 12);
+        updateScoreHud();
+        paintChain();
+
+        if (nt === MAX_LEVEL) triggerWin();
+    }
+
+    function triggerWin() {
+        if (phase !== 'playing') return;
+        phase = 'winPending';
+        phaseTimer = 0.9;
+        dragging = false;
+        dangerLevel = 0;
+        spawnConfetti();
+        sfx.win();
+        vibrate([60, 40, 120]);
+    }
+
+    function triggerLose() {
+        if (phase !== 'playing') return;
+        phase = 'overPending';
+        phaseTimer = 0.35;
+        dragging = false;
+        sfx.lose();
+        vibrate(80);
+    }
+
+    /* ==================== 规则推进 ==================== */
+    function updateRules(dt) {
+        if (phase === 'playing') {
+            timeElapsed += dt;
+            if (cooldown > 0) cooldown = Math.max(0, cooldown - dt);
+            let worst = 0;
+            for (let i = 0; i < fruits.length; i++) {
+                const f = fruits[i];
+                if (f.age > 0.3 && f.y - f.r < DANGER_Y) f.over += dt;
+                else f.over = Math.max(0, f.over - dt * 3);
+                if (f.over > worst) worst = f.over;
+                if (f.over >= OVER_LIMIT) {
+                    triggerLose();
+                    break;
+                }
+            }
+            dangerLevel = Math.min(1, worst / 1.2);
+        } else if (phase === 'winPending' || phase === 'overPending') {
+            phaseTimer -= dt;
+            if (phaseTimer <= 0) showResult(phase === 'winPending' ? 'win' : 'over');
+        }
+    }
+
+    /* ==================== 掉落与输入 ==================== */
+    function tryDrop() {
+        if (phase !== 'playing' || cooldown > 0) return false;
+        const def = FRUITS[currentType];
+        const x = clampAim(aimX, def.r);
+        const f = makeFruit(currentType, x, SPAWN_Y);
+        f.vy = 60;
+        fruits.push(f);
+        sfx.drop();
+
+        currentType = nextType;
+        nextType = pickDropType();
+        aimX = clampAim(aimX, FRUITS[currentType].r);
+        cooldown = DROP_COOLDOWN;
+        updateNextHud();
+        return true;
+    }
+
+    function pointerToLogicalX(clientX) {
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width) return aimX;
+        return (clientX - rect.left) / rect.width * VIEW_W;
+    }
+
+    function onPointerDown(e) {
+        ensureAudio();
+        if (phase !== 'playing') return;
+        if (e.pointerId !== undefined) {
+            try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+        }
+        dragging = true;
+        aimX = clampAim(pointerToLogicalX(e.clientX), FRUITS[currentType].r);
+        if (e.cancelable) e.preventDefault();
+    }
+
+    function onPointerMove(e) {
+        if (!dragging || phase !== 'playing') return;
+        aimX = clampAim(pointerToLogicalX(e.clientX), FRUITS[currentType].r);
+        if (e.cancelable) e.preventDefault();
+    }
+
+    function onPointerUp(e) {
+        if (!dragging) return;
+        dragging = false;
+        if (phase !== 'playing') return;
+        aimX = clampAim(pointerToLogicalX(e.clientX), FRUITS[currentType].r);
+        tryDrop();
+        if (e.cancelable) e.preventDefault();
+    }
+
+    function onPointerCancel() {
+        dragging = false;
+    }
+
+    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerup', onPointerUp);
+    canvas.addEventListener('pointercancel', onPointerCancel);
+    canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+    window.addEventListener('keydown', function (e) {
+        if (phase !== 'playing') return;
+        const r = FRUITS[currentType].r;
+        if (e.key === 'ArrowLeft') {
+            aimX = clampAim(aimX - 16, r);
+            e.preventDefault();
+        } else if (e.key === 'ArrowRight') {
+            aimX = clampAim(aimX + 16, r);
+            e.preventDefault();
+        } else if (e.key === ' ' || e.key === 'ArrowDown' || e.key === 'Enter') {
+            ensureAudio();
+            tryDrop();
+            e.preventDefault();
+        }
+    });
+
+    /* ==================== 特效 ==================== */
+    function spawnMergeFx(x, y, level, gain) {
+        const def = FRUITS[level];
+        rings.push({ x: x, y: y, r0: def.r * 0.5, r1: def.r * 1.75, t: 0, dur: 0.38, color: def.color });
+        const n = 10 + level * 2;
+        for (let i = 0; i < n; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const sp = 60 + Math.random() * (120 + level * 16);
+            particles.push({
+                x: x, y: y,
+                vx: Math.cos(a) * sp,
+                vy: Math.sin(a) * sp - 70,
+                r: 2 + Math.random() * 3.4,
+                life: 0,
+                max: 0.42 + Math.random() * 0.32,
+                color: Math.random() < 0.5 ? def.color : def.soft
+            });
+        }
+        floaters.push({ x: x, y: y - def.r * 0.5, text: '+' + gain, life: 0, max: 0.9, color: def.color });
+        if (particles.length > 420) particles.splice(0, particles.length - 420);
+        if (rings.length > 30) rings.splice(0, rings.length - 30);
+        if (floaters.length > 30) floaters.splice(0, floaters.length - 30);
+    }
+
+    function spawnConfetti() {
+        const colors = [];
+        for (let i = 0; i < FRUITS.length; i++) colors.push(FRUITS[i].color);
+        for (let i = 0; i < 90; i++) {
+            confetti.push({
+                x: Math.random() * VIEW_W,
+                y: -20 - Math.random() * 180,
+                vx: (Math.random() - 0.5) * 130,
+                vy: 130 + Math.random() * 230,
+                rot: Math.random() * Math.PI * 2,
+                vr: (Math.random() - 0.5) * 11,
+                w: 6 + Math.random() * 5,
+                h: 10 + Math.random() * 6,
+                color: colors[(Math.random() * colors.length) | 0],
+                life: 0,
+                max: 2.4 + Math.random() * 1.2
+            });
+        }
+    }
+
+    function updateEffects(dt) {
+        for (let i = 0; i < particles.length; i++) {
+            const p = particles[i];
+            p.life += dt;
+            p.vy += 760 * dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vx *= 0.985;
+        }
+        particles = particles.filter(function (p) { return p.life < p.max; });
+
+        for (let i = 0; i < rings.length; i++) rings[i].t += dt;
+        rings = rings.filter(function (r) { return r.t < r.dur; });
+
+        for (let i = 0; i < floaters.length; i++) floaters[i].life += dt;
+        floaters = floaters.filter(function (f) { return f.life < f.max; });
+
+        if (confetti.length) {
+            for (let i = 0; i < confetti.length; i++) {
+                const c = confetti[i];
+                c.life += dt;
+                c.vy += 400 * dt;
+                c.vx *= 0.99;
+                c.x += c.vx * dt;
+                c.y += c.vy * dt;
+                c.rot += c.vr * dt;
+            }
+            confetti = confetti.filter(function (c) { return c.life < c.max && c.y < VIEW_H + 40; });
+        }
+    }
+
+    /* ==================== 每帧推进 ==================== */
+    function stepFrame(dt) {
+        if (dt < 0) dt = 0;
+        animClock += dt;
+        if (phase === 'playing' || phase === 'winPending' || phase === 'overPending') {
+            physicsAcc += dt;
+            let steps = 0;
+            while (physicsAcc >= DT && steps < MAX_STEPS) {
+                physicsStep(DT);
+                physicsAcc -= DT;
+                steps++;
+            }
+            if (physicsAcc > DT * 4) physicsAcc = 0;
+            if (phase === 'playing') processMerges();
+        }
+        updateEffects(dt);
+        updateRules(dt);
+    }
+
+    /* ==================== 渲染 ==================== */
+    function bowlPath(ctx) {
+        ctx.beginPath();
+        ctx.moveTo(WALL_L, RIM_Y);
+        ctx.lineTo(WALL_L, ARC_CY);
+        ctx.arc(ARC_CX, ARC_CY, BOWL_R, Math.PI, 0, true);
+        ctx.lineTo(WALL_R, RIM_Y);
+    }
+
+    function drawFruit(x, y, type, scale, alpha) {
+        const def = FRUITS[type];
+        const r = def.r * scale;
+        const a0 = alpha == null ? 1 : alpha;
+        const ctx = gctx;
+        ctx.save();
+        ctx.globalAlpha = a0;
+
+        // 柔和投影
+        ctx.beginPath();
+        ctx.ellipse(x + r * 0.1, y + r * 0.94, r * 0.72, r * 0.2, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(120, 80, 40, 0.09)';
+        ctx.fill();
+
+        // 果盘底色
+        const grd = ctx.createRadialGradient(x - r * 0.28, y - r * 0.34, r * 0.12, x, y, r * 1.02);
+        grd.addColorStop(0, '#ffffff');
+        grd.addColorStop(0.42, def.soft);
+        grd.addColorStop(1, def.color);
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = grd;
+        ctx.fill();
+
+        // 彩色描边
+        ctx.lineWidth = Math.max(1, r * 0.055);
+        ctx.strokeStyle = def.color;
+        ctx.globalAlpha = a0 * 0.55;
+        ctx.stroke();
+        ctx.globalAlpha = a0;
+
+        // 高光
+        ctx.beginPath();
+        ctx.ellipse(x - r * 0.3, y - r * 0.52, r * 0.34, r * 0.15, -0.5, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.fill();
+
+        // 水果表情
+        ctx.font = Math.round(r * 1.12) + 'px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(def.emoji, x, y + r * 0.03);
+        ctx.restore();
+    }
+
+    function render() {
+        const ctx = gctx;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, VIEW_W, VIEW_H);
+
+        // ---- 大碗 ----
+        ctx.save();
+        bowlPath(ctx);
+        const bg = ctx.createLinearGradient(0, RIM_Y, 0, FLOOR_Y);
+        bg.addColorStop(0, '#fffdf7');
+        bg.addColorStop(1, '#ffeacd');
+        ctx.fillStyle = bg;
+        ctx.fill();
+        ctx.restore();
+
+        // 碗内底部柔光
+        ctx.save();
+        bowlPath(ctx);
+        ctx.clip();
+        const glow = ctx.createRadialGradient(ARC_CX, FLOOR_Y + 10, 20, ARC_CX, FLOOR_Y + 10, 210);
+        glow.addColorStop(0, 'rgba(255, 214, 150, 0.38)');
+        glow.addColorStop(1, 'rgba(255, 214, 150, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(WALL_L, RIM_Y, WALL_R - WALL_L, FLOOR_Y - RIM_Y + 4);
+        ctx.restore();
+
+        // 碗沿与碗壁
+        ctx.save();
+        bowlPath(ctx);
+        ctx.lineWidth = 5;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#e7bd86';
+        ctx.stroke();
+        ctx.restore();
+
+        // 空碗时的操作提示
+        if (phase === 'playing' && fruits.length === 0) {
+            ctx.save();
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = 'rgba(160, 120, 80, 0.55)';
+            ctx.font = '600 15px -apple-system, "PingFang SC", sans-serif';
+            ctx.fillText('按住左右拖动水果', ARC_CX, FLOOR_Y - 132);
+            ctx.font = '13px -apple-system, "PingFang SC", sans-serif';
+            ctx.fillStyle = 'rgba(160, 120, 80, 0.45)';
+            ctx.fillText('松手就会掉进碗里', ARC_CX, FLOOR_Y - 106);
+            ctx.restore();
+        }
+
+        // ---- 警戒线 ----
+        const pulse = 0.5 + 0.5 * Math.sin(animClock * 7);
+        ctx.save();
+        ctx.setLineDash([7, 5]);
+        ctx.lineWidth = 2 + dangerLevel * 1.6;
+        ctx.strokeStyle = dangerLevel > 0.05
+            ? 'rgba(229, 72, 77, ' + (0.42 + 0.55 * dangerLevel * pulse).toFixed(3) + ')'
+            : 'rgba(229, 72, 77, 0.36)';
+        ctx.beginPath();
+        ctx.moveTo(WALL_L + 6, DANGER_Y);
+        ctx.lineTo(WALL_R - 6, DANGER_Y);
+        ctx.stroke();
+        ctx.restore();
+
+        // ---- 瞄准虚线与预览果 ----
+        if (phase === 'playing') {
+            const def = FRUITS[currentType];
+            if (cooldown <= 0) {
+                ctx.save();
+                ctx.setLineDash([5, 7]);
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = 'rgba(150, 110, 70, 0.32)';
+                ctx.beginPath();
+                ctx.moveTo(aimX, SPAWN_Y + def.r + 7);
+                ctx.lineTo(aimX, FLOOR_Y - 14);
+                ctx.stroke();
+                ctx.restore();
+
+                const bob = Math.sin(animClock * 3.2) * 1.5;
+                drawFruit(aimX, SPAWN_Y + bob, currentType, dragging ? 1 : 0.94, 1);
+            }
+        }
+
+        // ---- 碗里的水果 ----
+        for (let i = 0; i < fruits.length; i++) {
+            const f = fruits[i];
+            let sc = 1;
+            if (f.age < 0.16) {
+                const k = Math.max(0, f.age) / 0.16;
+                sc = 0.72 + 0.28 * (1 - Math.pow(1 - k, 3));
+            }
+            drawFruit(f.x, f.y, f.type, sc, 1);
+            // 越线倒计时环
+            if (f.over > 0.12) {
+                const k = Math.min(1, f.over / OVER_LIMIT);
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(f.x, f.y, f.r + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k);
+                ctx.lineWidth = 3.5;
+                ctx.lineCap = 'round';
+                ctx.strokeStyle = 'rgba(229, 72, 77, 0.85)';
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        // ---- 危险提示条（画在水果之上，避免被盖住） ----
+        if (dangerLevel > 0.18) {
+            const label = '水果越过警戒线啦！';
+            ctx.save();
+            ctx.font = '600 14px -apple-system, "PingFang SC", sans-serif';
+            const tw = Math.max(70, ctx.measureText(label).width);
+            const bw = tw + 30;
+            const bh = 26;
+            const bx = VIEW_W / 2 - bw / 2;
+            const by = DANGER_Y - bh - 2;
+            const rr = bh / 2;
+            ctx.globalAlpha = 0.45 + 0.55 * Math.min(1, dangerLevel * 1.4);
+            ctx.beginPath();
+            ctx.arc(bx + rr, by + rr, rr, Math.PI / 2, Math.PI * 1.5, false);
+            ctx.arc(bx + bw - rr, by + rr, rr, -Math.PI / 2, Math.PI / 2, false);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(255, 238, 238, 0.94)';
+            ctx.fill();
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = 'rgba(229, 72, 77, ' + (0.55 + 0.35 * pulse).toFixed(3) + ')';
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = 'rgb(214, 58, 63)';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, VIEW_W / 2, by + bh / 2 + 0.5);
+            ctx.restore();
+        }
+
+        // ---- 合成光环 ----
+        for (let i = 0; i < rings.length; i++) {
+            const ring = rings[i];
+            const k = ring.t / ring.dur;
+            const rr = ring.r0 + (ring.r1 - ring.r0) * (1 - Math.pow(1 - k, 2));
+            ctx.save();
+            ctx.globalAlpha = (1 - k) * 0.75;
+            ctx.beginPath();
+            ctx.arc(ring.x, ring.y, rr, 0, Math.PI * 2);
+            ctx.lineWidth = 4.5 * (1 - k) + 0.8;
+            ctx.strokeStyle = ring.color;
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // ---- 粒子 ----
+        for (let i = 0; i < particles.length; i++) {
+            const p = particles[i];
+            const k = 1 - p.life / p.max;
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, k);
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r * (0.5 + 0.5 * k), 0, Math.PI * 2);
+            ctx.fillStyle = p.color;
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // ---- 飘分 ----
+        for (let i = 0; i < floaters.length; i++) {
+            const fl = floaters[i];
+            const k = fl.life / fl.max;
+            const y = fl.y - 36 * k;
+            ctx.save();
+            ctx.globalAlpha = k < 0.7 ? 1 : (1 - k) / 0.3;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = '800 18px -apple-system, "PingFang SC", sans-serif';
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+            ctx.strokeText(fl.text, fl.x, y);
+            ctx.fillStyle = fl.color;
+            ctx.fillText(fl.text, fl.x, y);
+            ctx.restore();
+        }
+
+        // ---- 彩带 ----
+        for (let i = 0; i < confetti.length; i++) {
+            const c = confetti[i];
+            const k = c.life / c.max;
+            ctx.save();
+            ctx.globalAlpha = k > 0.75 ? (1 - k) / 0.25 : 1;
+            ctx.translate(c.x, c.y);
+            ctx.rotate(c.rot);
+            ctx.fillStyle = c.color;
+            ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+            ctx.restore();
+        }
+    }
+
+    /* ==================== DOM 同步 ==================== */
+    function updateScoreHud() {
+        scoreEl.textContent = String(score);
+        bestEl.textContent = String(best);
+    }
+
+    function updateNextHud() {
+        const def = FRUITS[nextType];
+        nextEl.textContent = def.emoji;
+        nextEl.style.background = def.soft;
+    }
+
+    function paintChain() {
+        for (let i = 0; i < FRUITS.length; i++) {
+            const el = chainEls[i];
+            if (!el) continue;
+            const got = i <= discovered;
+            el.classList.toggle('got', got);
+            el.style.background = got ? FRUITS[i].soft : '#f3ece1';
+        }
+    }
+
+    function showResult(kind) {
+        phase = kind;
+        const win = kind === 'win';
+        const isRecord = score > recordAtStart && score > 0;
+        try { localStorage.setItem('watermelonBest', String(best)); } catch (e) { /* ignore */ }
+
+        panelEmojiEl.textContent = win ? '🍉' : '🧺';
+        panelTitleEl.textContent = win ? '恭喜合成大西瓜！' : '水果堆满啦！';
+        if (win) {
+            panelDescEl.textContent = isRecord
+                ? '全部 11 级水果都合成出来了，还刷新了最高分，太厉害啦！'
+                : '全部 11 级水果都合成出来了，太厉害啦！';
+        } else {
+            panelDescEl.textContent = isRecord
+                ? '有水果在警戒线上方停留超过 2 秒了，不过你刷新了最高分！'
+                : '有水果在警戒线上方停留超过 2 秒了，再来一局挑战更高分吧！';
+        }
+        panelScoreEl.textContent = String(score);
+        panelBestEl.textContent = String(best);
+        panelTimeEl.textContent = fmtTime(timeElapsed);
+        overlayEl.classList.add('show');
+    }
+
+    function resetGame() {
+        fruits = [];
+        particles = [];
+        rings = [];
+        floaters = [];
+        confetti = [];
+        score = 0;
+        discovered = 0;
+        timeElapsed = 0;
+        cooldown = 0;
+        dangerLevel = 0;
+        phase = 'playing';
+        phaseTimer = 0;
+        dragging = false;
+        physicsAcc = 0;
+        currentType = pickDropType();
+        nextType = pickDropType();
+        aimX = clampAim(VIEW_W / 2, FRUITS[currentType].r);
+        recordAtStart = best;
+        overlayEl.classList.remove('show');
+        updateScoreHud();
+        updateNextHud();
+        paintChain();
+    }
+
+    /* ==================== 启动 ==================== */
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+    muteBtn.addEventListener('click', function () {
+        muted = !muted;
+        try { localStorage.setItem('watermelonMuted', muted ? '1' : '0'); } catch (e) { /* ignore */ }
+        muteBtn.textContent = muted ? '🔇' : '🔊';
+        ensureAudio();
+        if (!muted) sfx.click();
+    });
+
+    againBtn.addEventListener('click', function () {
+        ensureAudio();
+        sfx.click();
+        resetGame();
+    });
+
+    let lastTs = 0;
+    function loop(ts) {
+        if (!lastTs) lastTs = ts;
+        let dt = (ts - lastTs) / 1000;
+        lastTs = ts;
+        if (dt < 0) dt = 0;
+        if (dt > 0.08) dt = 0.08;
+        stepFrame(dt);
+        render();
+        requestAnimationFrame(loop);
+    }
+
+    resetGame();
+    requestAnimationFrame(loop);
+
+    /* 调试 / 自动化测试接口（不参与正常游戏逻辑） */
+    window.WatermelonGame = {
+        reset: resetGame,
+        advance: function (seconds, frameDt) {
+            frameDt = frameDt || 1 / 60;
+            let t = 0;
+            while (t < seconds) {
+                const d = Math.min(frameDt, seconds - t);
+                stepFrame(d);
+                t += frameDt;
+            }
+        },
+        dropAt: function (x) { aimX = clampAim(x, FRUITS[currentType].r); return tryDrop(); },
+        spawn: function (type, x, y) {
+            const f = makeFruit(type, x, y);
+            fruits.push(f);
+            return f.id;
+        },
+        state: function () {
+            return {
+                phase: phase, score: score, best: best, discovered: discovered,
+                currentType: currentType, nextType: nextType, cooldown: cooldown,
+                timeElapsed: timeElapsed, fruitCount: fruits.length,
+                fruits: fruits.map(function (f) {
+                    return { id: f.id, type: f.type, x: f.x, y: f.y, r: f.r, vx: f.vx, vy: f.vy, over: f.over };
+                }),
+                constants: {
+                    VIEW_W: VIEW_W, VIEW_H: VIEW_H, WALL_L: WALL_L, WALL_R: WALL_R,
+                    RIM_Y: RIM_Y, ARC_CX: ARC_CX, ARC_CY: ARC_CY, BOWL_R: BOWL_R,
+                    FLOOR_Y: FLOOR_Y, DANGER_Y: DANGER_Y, SPAWN_Y: SPAWN_Y,
+                    DROP_COOLDOWN: DROP_COOLDOWN, OVER_LIMIT: OVER_LIMIT,
+                    MAX_LEVEL: MAX_LEVEL,
+                    radii: FRUITS.map(function (f) { return f.r; })
+                }
+            };
+        }
+    };
+})();
+</script>
+</body>
+</html>
