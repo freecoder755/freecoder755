@@ -1,0 +1,3241 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#4f8fd6">
+<title>方块校园 - 益智小游戏集合</title>
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+    body {
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        background: #0d1b2e;
+        color: #22364e;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+    }
+    button { font-family: inherit; }
+    button, a { touch-action: manipulation; }
+    .hidden { display: none !important; }
+
+    #app { position: fixed; inset: 0; overflow: hidden; }
+    #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+
+    /* ================= HUD ================= */
+    #hud { position: absolute; inset: 0; z-index: 10; pointer-events: none; color: #fff; }
+    .hud-left { position: absolute; left: 12px; top: max(10px, env(safe-area-inset-top)); display: flex; gap: 8px; align-items: center; }
+    .hud-right { position: absolute; right: 12px; top: max(10px, env(safe-area-inset-top)); display: flex; gap: 8px; align-items: center; }
+    .hud-chip {
+        display: inline-flex; align-items: center; gap: 5px;
+        background: rgba(14, 26, 42, 0.5); color: #fff; text-decoration: none;
+        padding: 8px 13px; border-radius: 999px; font-size: 14px; font-weight: 700;
+        -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+        border: 1.5px solid rgba(255, 255, 255, 0.16);
+        white-space: nowrap; pointer-events: auto;
+    }
+    .hud-chip.back { background: rgba(14, 26, 42, 0.62); }
+    .hud-chip.back:active { transform: scale(0.96); }
+    .hud-btn {
+        display: inline-flex; align-items: center; gap: 5px;
+        background: rgba(14, 26, 42, 0.5); color: #fff;
+        padding: 7px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 700;
+        border: 1.5px solid rgba(255, 255, 255, 0.16); cursor: pointer;
+        -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+        pointer-events: auto; transition: background 0.15s, transform 0.1s;
+    }
+    .hud-btn .ico { font-size: 15px; line-height: 1; }
+    .hud-btn:hover { background: rgba(24, 44, 70, 0.68); }
+    .hud-btn:active { transform: scale(0.95); }
+    .hud-btn.on { background: #ffb703; color: #3a2a00; border-color: #ffe08a; }
+    body.touch .hud-btn .txt { display: none; }
+    body.touch .hud-btn { padding: 7px 10px; }
+    body.touch .hud-chip { padding: 7px 10px; font-size: 13px; }
+    body.touch .hud-left { left: 8px; gap: 6px; }
+    body.touch .hud-right { right: 8px; gap: 6px; }
+
+    #crosshair { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; pointer-events: none; opacity: 0.92; }
+    #crosshair::before, #crosshair::after { content: ''; position: absolute; background: rgba(255, 255, 255, 0.95); box-shadow: 0 0 2px rgba(0, 0, 0, 0.55); border-radius: 1px; }
+    #crosshair::before { left: 9px; top: 1px; width: 2px; height: 18px; }
+    #crosshair::after { top: 9px; left: 1px; height: 2px; width: 18px; }
+
+    #aimTag {
+        position: absolute; left: 50%; top: calc(50% + 22px); transform: translateX(-50%);
+        font-size: 12px; font-weight: 700; color: #fff; background: rgba(12, 22, 36, 0.5);
+        padding: 3px 10px; border-radius: 999px; white-space: nowrap; pointer-events: none;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); opacity: 0; transition: opacity 0.15s;
+    }
+    #aimTag.show { opacity: 1; }
+
+    /* 景点介绍卡 */
+    #landmarkCard {
+        position: absolute; left: 50%; top: max(62px, calc(env(safe-area-inset-top) + 54px));
+        transform: translateX(-50%) translateY(-12px);
+        display: flex; align-items: center; gap: 12px;
+        max-width: min(540px, calc(100vw - 24px));
+        background: rgba(255, 255, 255, 0.94); color: #22364e;
+        border-radius: 18px; padding: 11px 16px 11px 12px;
+        box-shadow: 0 12px 34px rgba(6, 20, 42, 0.4), 0 0 0 3px rgba(255, 255, 255, 0.25);
+        opacity: 0; transition: opacity 0.35s, transform 0.35s; pointer-events: none;
+    }
+    #landmarkCard.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .lm-icon { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 13px; background: #eef6ff; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+    .lm-body { min-width: 0; }
+    .lm-name { font-size: 15.5px; font-weight: 800; color: #1d3557; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .lm-badge { font-size: 10.5px; font-weight: 700; color: #9a7b2e; background: #fff3d6; border-radius: 999px; padding: 1px 7px; font-style: normal; }
+    .lm-badge.done { color: #2f7a46; background: #dff5e5; }
+    .lm-desc { font-size: 12.5px; color: #5d7089; line-height: 1.5; margin-top: 2px; }
+
+    /* 快捷物品栏 */
+    #hotbarWrap {
+        position: absolute; left: 50%; bottom: max(12px, env(safe-area-inset-bottom));
+        transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px;
+        pointer-events: none;
+    }
+    #hotLabel {
+        font-size: 12.5px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+        background: rgba(12, 22, 36, 0.4); padding: 2px 11px; border-radius: 999px; white-space: nowrap;
+    }
+    #hotbar {
+        display: flex; gap: 5px; padding: 6px; border-radius: 16px;
+        background: rgba(12, 22, 36, 0.46); border: 2px solid rgba(255, 255, 255, 0.2);
+        -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+        pointer-events: auto;
+    }
+    .slot {
+        position: relative; width: 46px; height: 46px; border-radius: 10px; border: 2px solid transparent;
+        background: rgba(255, 255, 255, 0.1); cursor: pointer; padding: 0;
+        display: flex; align-items: center; justify-content: center;
+        transition: transform 0.12s, background 0.12s, border-color 0.12s;
+    }
+    .slot canvas { width: 40px; height: 40px; display: block; image-rendering: pixelated; pointer-events: none; }
+    .slot .slot-key {
+        position: absolute; right: 3px; bottom: 1px; font-size: 10px; font-weight: 700; color: rgba(255, 255, 255, 0.78);
+        text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6); pointer-events: none;
+    }
+    .slot.sel {
+        border-color: #ffd166; background: rgba(255, 255, 255, 0.3);
+        transform: translateY(-5px) scale(1.06);
+        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.3), 0 0 0 3px rgba(255, 209, 102, 0.28);
+    }
+    body.touch #hintBar { display: none; }
+    body.touch #hotbarWrap { bottom: calc(150px + env(safe-area-inset-bottom)); }
+    body.touch #hotbar { gap: 3px; padding: 4px; border-radius: 13px; }
+    body.touch .slot { width: 30px; height: 30px; border-radius: 8px; }
+    body.touch .slot canvas { width: 27px; height: 27px; }
+    body.touch .slot .slot-key { display: none; }
+    body.touch .slot.sel { transform: translateY(-4px) scale(1.08); }
+
+    #hintBar {
+        position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%);
+        max-width: 92vw; text-align: center;
+        font-size: 12.5px; font-weight: 600; color: #fff; background: rgba(12, 22, 36, 0.4);
+        padding: 5px 14px; border-radius: 999px; line-height: 1.4;
+        pointer-events: none; transition: opacity 0.8s;
+    }
+    #hintBar.fade { opacity: 0; }
+
+    #toast {
+        position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%) scale(0.92);
+        background: rgba(18, 30, 46, 0.86); color: #fff; padding: 9px 18px; border-radius: 14px;
+        font-size: 14px; font-weight: 700; opacity: 0; transition: opacity 0.22s, transform 0.22s;
+        pointer-events: none; white-space: nowrap; max-width: 86vw; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+    }
+    #toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+    #lockTip { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+    .lock-card {
+        pointer-events: auto; cursor: pointer; text-align: center;
+        background: rgba(14, 26, 42, 0.74); border: 1.5px solid rgba(255, 255, 255, 0.22);
+        border-radius: 18px; padding: 16px 26px; font-size: 16px; font-weight: 800; color: #fff;
+        -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
+        animation: pulseSoft 2.2s ease-in-out infinite;
+    }
+    .lock-card small { display: block; margin-top: 5px; font-size: 11.5px; font-weight: 500; color: rgba(255, 255, 255, 0.72); }
+    @keyframes pulseSoft { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+
+    /* ================= 触屏控制 ================= */
+    #touchUI { position: absolute; inset: 0; z-index: 12; pointer-events: none; }
+    #joy {
+        position: absolute; left: 16px; bottom: calc(20px + env(safe-area-inset-bottom));
+        width: 116px; height: 116px; border-radius: 50%;
+        background: rgba(14, 26, 42, 0.32); border: 2px solid rgba(255, 255, 255, 0.34);
+        -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+        pointer-events: auto; touch-action: none;
+    }
+    #joyKnob {
+        position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: 0;
+        transform: translate(-50%, -50%);
+        border-radius: 50%; background: rgba(255, 255, 255, 0.72);
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3), inset 0 -3px 0 rgba(0, 0, 0, 0.08);
+        pointer-events: none;
+    }
+    .tbtns {
+        position: absolute; right: 12px; bottom: calc(18px + env(safe-area-inset-bottom));
+        display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none;
+    }
+    .trow { display: flex; gap: 8px; }
+    .tbtn {
+        pointer-events: auto; touch-action: none; width: 52px; height: 52px; border-radius: 16px;
+        border: 2px solid rgba(255, 255, 255, 0.4); background: rgba(14, 26, 42, 0.5); color: #fff;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        font-size: 19px; line-height: 1; padding: 0;
+        -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+        transition: transform 0.08s, background 0.12s;
+    }
+    .tbtn span { font-size: 10px; font-weight: 700; margin-top: 2px; opacity: 0.92; }
+    .tbtn.big { width: 66px; height: 66px; font-size: 26px; }
+    .tbtn.down, .tbtn.on { background: rgba(255, 183, 3, 0.88); color: #33260a; border-color: #ffe08a; }
+    .tbtn:active { transform: scale(0.94); }
+
+    /* ================= 开始页 ================= */
+    #startScreen {
+        position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+        padding: 16px; overflow-y: auto;
+        background: radial-gradient(120% 92% at 50% 8%, rgba(18, 44, 82, 0.42) 0%, rgba(8, 20, 40, 0.78) 100%);
+    }
+    .start-card {
+        width: min(560px, 100%); margin: auto;
+        background: rgba(255, 255, 255, 0.95); border-radius: 26px; padding: 24px 24px 18px;
+        box-shadow: 0 26px 64px rgba(4, 14, 34, 0.5), 0 0 0 5px rgba(255, 255, 255, 0.22);
+        text-align: center; animation: cardIn 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+    }
+    @keyframes cardIn { from { opacity: 0; transform: translateY(18px) scale(0.96); } to { opacity: 1; transform: none; } }
+    .start-badge {
+        display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: #2a6a3e;
+        background: #e3f6e8; padding: 4px 12px; border-radius: 999px; margin-bottom: 10px;
+    }
+    .start-title {
+        font-size: 40px; font-weight: 900; letter-spacing: 5px; color: #1d3557; line-height: 1.15;
+        text-shadow: 3px 3px 0 #a9d8ff, 6px 6px 0 rgba(29, 53, 87, 0.12);
+        font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+    }
+    .start-sub { margin-top: 8px; font-size: 14px; font-weight: 700; color: #3c6ea5; letter-spacing: 1px; }
+    .start-desc { margin-top: 12px; font-size: 13.5px; line-height: 1.7; color: #51647d; text-align: left; }
+    .start-desc b { color: #2a6a3e; }
+    .start-feats { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; margin-top: 12px; }
+    .start-feats span {
+        font-size: 12px; font-weight: 700; color: #35557a; background: #f0f6ff;
+        padding: 5px 11px; border-radius: 999px; border: 1px solid #dbe8f8; white-space: nowrap;
+    }
+    .start-actions { display: flex; flex-direction: column; gap: 9px; align-items: center; margin-top: 16px; }
+    .btn-start {
+        width: min(320px, 100%); padding: 14px 18px; border: none; border-radius: 18px; cursor: pointer;
+        font-size: 18px; font-weight: 800; letter-spacing: 1px; color: #fff;
+        background: linear-gradient(180deg, #4fc25a 0%, #2f9a43 100%);
+        box-shadow: 0 5px 0 #1f7631, 0 12px 24px rgba(47, 154, 67, 0.35);
+        transition: transform 0.1s, box-shadow 0.1s, filter 0.15s;
+    }
+    .btn-start:hover:not(:disabled) { filter: brightness(1.05); }
+    .btn-start:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 2px 0 #1f7631, 0 6px 14px rgba(47, 154, 67, 0.3); }
+    .btn-start:disabled { background: #b9c7d8; box-shadow: 0 5px 0 #94a5ba; cursor: default; font-size: 16px; }
+    .btn-ghost {
+        padding: 9px 20px; border-radius: 999px; cursor: pointer; font-size: 14px; font-weight: 700;
+        color: #2a5c9a; background: #eaf3ff; border: 1.5px solid #cfe2fa; transition: background 0.15s, transform 0.1s;
+    }
+    .btn-ghost:hover { background: #dfeeff; }
+    .btn-ghost:active { transform: scale(0.96); }
+    .start-note { margin-top: 12px; font-size: 12px; line-height: 1.65; color: #8195ad; }
+    .start-progress { margin-top: 8px; font-size: 12.5px; font-weight: 700; color: #3c6ea5; }
+    .start-progress b { color: #e07a1f; font-size: 14px; }
+    .start-foot { margin-top: 10px; font-size: 11px; color: #a7b6c8; line-height: 1.5; }
+
+    /* ================= 面板（导览 / 帮助） ================= */
+    .panel-mask {
+        position: absolute; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
+        padding: 14px; background: rgba(8, 18, 34, 0.56);
+        -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px);
+    }
+    .panel-box {
+        width: min(700px, 100%); max-height: min(86vh, 760px); max-height: min(86dvh, 760px);
+        background: #fff; border-radius: 24px; display: flex; flex-direction: column; overflow: hidden;
+        box-shadow: 0 24px 64px rgba(4, 14, 32, 0.5); animation: cardIn 0.28s ease-out;
+    }
+    .panel-head { display: flex; align-items: center; gap: 10px; padding: 15px 16px 9px 18px; }
+    .panel-head h2 { font-size: 18.5px; font-weight: 800; color: #1d3557; flex: 1; letter-spacing: 0.5px; }
+    .panel-stat { font-size: 12px; font-weight: 700; color: #2f7a46; background: #e6f6ea; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+    .panel-close { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; border: none; background: #eef2f8; color: #52657d; font-size: 15px; cursor: pointer; }
+    .panel-close:hover { background: #e2e9f2; }
+    .panel-tip { padding: 0 18px 10px; font-size: 12.5px; color: #7b8ba1; line-height: 1.5; }
+    .guide-list { overflow-y: auto; padding: 0 12px 14px; display: flex; flex-direction: column; gap: 8px; -webkit-overflow-scrolling: touch; }
+    .guide-item {
+        display: flex; align-items: center; gap: 11px; text-align: left; width: 100%;
+        border: 2px solid #e7eef7; background: #f8fbff; border-radius: 16px; padding: 9px 11px;
+        cursor: pointer; color: #22364e; transition: border-color 0.15s, background 0.15s, transform 0.12s;
+    }
+    .guide-item:hover { border-color: #9ecbff; background: #f1f8ff; }
+    .guide-item:active { transform: scale(0.99); }
+    .guide-item.done { border-color: #c9ebd2; background: #f6fdf8; }
+    .gi-icon { flex: 0 0 auto; width: 42px; height: 42px; border-radius: 12px; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; box-shadow: inset 0 0 0 2px #e7eef7; }
+    .gi-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .gi-name { font-size: 14.5px; font-weight: 800; color: #1d3557; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .gi-badge { font-style: normal; font-size: 10.5px; font-weight: 700; color: #9a7b2e; background: #fff3d6; border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+    .gi-badge.done { color: #2f7a46; background: #dff5e5; }
+    .gi-desc { font-size: 12px; color: #72849c; line-height: 1.45; }
+    .gi-go { flex: 0 0 auto; font-size: 12.5px; font-weight: 700; color: #2b72d6; background: #e8f2ff; padding: 6px 10px; border-radius: 999px; white-space: nowrap; }
+    .help-box { max-height: min(86vh, 640px); }
+    .help-grid { padding: 4px 18px 8px; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .help-grid h3 { font-size: 14px; font-weight: 800; color: #1d3557; margin-bottom: 7px; }
+    .help-grid ul { list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: #4a5d75; line-height: 1.5; }
+    .help-grid kbd { display: inline-block; background: #eef3fa; border-radius: 6px; padding: 0 5px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; color: #27476e; border: 1px solid #dbe5f1; }
+    .help-foot { padding: 6px 18px 16px; font-size: 12.5px; color: #7b8ba1; line-height: 1.5; }
+
+    #fatal { position: absolute; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 20px; background: #0f2238; color: #fff; text-align: center; }
+    #fatal .fatal-box { max-width: 420px; background: rgba(255, 255, 255, 0.1); border-radius: 20px; padding: 24px; font-size: 14.5px; line-height: 1.7; }
+    #fatal a { color: #ffd166; }
+
+    @media (max-width: 520px) {
+        .start-title { font-size: 33px; letter-spacing: 4px; }
+        .start-card { padding: 20px 16px 14px; border-radius: 22px; }
+        .start-desc { font-size: 12.5px; }
+        .help-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-height: 460px) {
+        .start-card { padding: 14px 18px 10px; }
+        .start-title { font-size: 26px; }
+        .start-desc { display: none; }
+        .start-badge { margin-bottom: 4px; }
+    }
+    /* 横屏手机：物品栏挪到底部中间，避开左右两侧的摇杆和按钮 */
+    @media (orientation: landscape) and (max-height: 480px) {
+        body.touch #hotbarWrap { bottom: max(10px, env(safe-area-inset-bottom)); }
+        body.touch #hotLabel { display: none; }
+        body.touch .slot { width: 27px; height: 27px; border-radius: 7px; }
+        body.touch .slot canvas { width: 24px; height: 24px; }
+        body.touch .slot.sel { transform: translateY(-3px) scale(1.06); }
+        body.touch #landmarkCard { top: max(48px, calc(env(safe-area-inset-top) + 42px)); }
+    }
+</style>
+</head>
+<body>
+<div id="app">
+    <canvas id="gl"></canvas>
+
+    <!-- ===== 游玩 HUD ===== -->
+    <div id="hud" class="hidden">
+        <div class="hud-left">
+            <a class="hud-chip back" href="../index.html" title="返回主页">← 主页</a>
+            <div class="hud-chip loc"><span id="locIcon">🏫</span><span id="locName">龙华外国语学校</span></div>
+        </div>
+        <div class="hud-right">
+            <button class="hud-btn" id="btnGuide" title="景点导览 (G)"><span class="ico">🧭</span><span class="txt">导览</span></button>
+            <button class="hud-btn" id="btnFly" title="飞行模式 (F)"><span class="ico">🕊️</span><span class="txt">飞行</span></button>
+            <button class="hud-btn" id="btnSound" title="音效开关"><span class="ico" id="soundIco">🔊</span></button>
+            <button class="hud-btn" id="btnHelp" title="操作帮助"><span class="ico">❓</span></button>
+            <button class="hud-btn" id="btnHome" title="回到校门"><span class="ico">🏫</span><span class="txt">回校门</span></button>
+        </div>
+        <div id="crosshair"></div>
+        <div id="aimTag"></div>
+
+        <div id="landmarkCard">
+            <div class="lm-icon" id="lmIcon">🏫</div>
+            <div class="lm-body">
+                <div class="lm-name"><span id="lmName">校门</span><em class="lm-badge" id="lmBadge">新打卡</em></div>
+                <div class="lm-desc" id="lmDesc"></div>
+            </div>
+        </div>
+
+        <div id="hotbarWrap">
+            <div id="hotLabel">草方块</div>
+            <div id="hotbar"></div>
+        </div>
+        <div id="hintBar">WASD 移动 · 空格 跳 · 左键 挖 · 右键 放 · F 飞行 · 滚轮或 1-9 换方块</div>
+        <div id="toast"></div>
+        <div id="lockTip" class="hidden"><div class="lock-card">🖱️ 点击画面继续游览<small>按 Esc 可以退出鼠标锁定，再用鼠标点按钮</small></div></div>
+    </div>
+
+    <!-- ===== 触屏控制 ===== -->
+    <div id="touchUI" class="hidden">
+        <div id="joy"><div id="joyKnob"></div></div>
+        <div class="tbtns">
+            <div class="trow">
+                <button class="tbtn" id="tFly" title="飞行">🕊<span>飞</span></button>
+                <button class="tbtn" id="tDown" title="下降">⤓<span>降</span></button>
+                <button class="tbtn" id="tJump" title="跳跃 / 上升">⤒<span>跳</span></button>
+            </div>
+            <div class="trow">
+                <button class="tbtn big" id="tDig" title="挖方块">⛏<span>挖</span></button>
+                <button class="tbtn big" id="tPlace" title="放方块">🧱<span>放</span></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== 开始页 ===== -->
+    <div id="startScreen">
+        <div class="start-card">
+            <div class="start-badge">🧱 我的世界风 · 校园体素漫游</div>
+            <h1 class="start-title">方块校园</h1>
+            <div class="start-sub">龙华外国语学校 · 观湖校区</div>
+            <p class="start-desc">用一方方积木搭出来的校园：穿过梦想之门，看看源文化书卷、红廊、七色花苑、布衣书苑、竹石院、UU 运动空间，再登上观天下广场看国旗飘扬……逛累了还能随手<b>挖</b>方块、<b>放</b>方块，把校园改成你喜欢的样子。</p>
+            <div class="start-feats">
+                <span>🚶 第一人称游览</span><span>⛏️ 挖方块</span><span>🧱 放方块</span><span>🚩 12 个打卡景点</span>
+            </div>
+            <div class="start-actions">
+                <button id="btnStart" class="btn-start" disabled>正在搭建校园…</button>
+                <button id="btnStartGuide" class="btn-ghost">🧭 先看看景点导览</button>
+            </div>
+            <div class="start-note">电脑：开始后鼠标控制视角，WASD 移动，左键挖、右键放<br>手机 / 平板：左下角摇杆移动，在画面上拖动转视角</div>
+            <div class="start-progress">已打卡 <b id="visitedCount">0</b> / 12 个景点</div>
+            <div class="start-foot">依据学校实景与“新龙外二十四景”搭建的方块想象 · 纯手写 WebGL，离线也能玩</div>
+        </div>
+    </div>
+
+    <!-- ===== 景点导览 ===== -->
+    <div id="guidePanel" class="panel-mask hidden">
+        <div class="panel-box">
+            <div class="panel-head">
+                <h2>🧭 景点导览</h2>
+                <span class="panel-stat" id="guideStat">已打卡 0 / 12</span>
+                <button class="panel-close" id="btnGuideClose" title="关闭">✕</button>
+            </div>
+            <div class="panel-tip">点“去看看”就能立刻走到景点旁边；在校园里自己走近景点，也会自动打卡并显示介绍。</div>
+            <div class="guide-list" id="guideList"></div>
+        </div>
+    </div>
+
+    <!-- ===== 帮助 ===== -->
+    <div id="helpPanel" class="panel-mask hidden">
+        <div class="panel-box help-box">
+            <div class="panel-head">
+                <h2>❓ 操作帮助</h2>
+                <button class="panel-close" id="btnHelpClose" title="关闭">✕</button>
+            </div>
+            <div class="help-grid">
+                <div>
+                    <h3>💻 电脑</h3>
+                    <ul>
+                        <li><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> 或方向键：走动，按住 <kbd>Shift</kbd> 奔跑</li>
+                        <li>鼠标：转视角（点击画面后鼠标会被锁定，按 <kbd>Esc</kbd> 退出）</li>
+                        <li><kbd>空格</kbd>：跳跃 / 游泳上浮；快速双击 <kbd>空格</kbd> 开关飞行</li>
+                        <li>鼠标左键：挖方块（按住连续挖，基岩挖不动）</li>
+                        <li>鼠标右键：放方块（按住连续放，不会把自己卡住）</li>
+                        <li>滚轮或 <kbd>1</kbd>–<kbd>9</kbd>：切换手里的方块</li>
+                        <li><kbd>F</kbd>：飞行开关（飞行时 <kbd>空格</kbd> 上升，<kbd>Shift</kbd> 下降）</li>
+                        <li><kbd>G</kbd>：打开景点导览</li>
+                    </ul>
+                </div>
+                <div>
+                    <h3>📱 手机 / 平板</h3>
+                    <ul>
+                        <li>左下角摇杆：走动（往上推前进，左右推平移）</li>
+                        <li>在画面上拖动：转视角</li>
+                        <li>⛏ 按钮：挖方块（按住连续挖）</li>
+                        <li>🧱 按钮：放方块（按住连续放）</li>
+                        <li>⤒ 按钮：跳跃；游泳时上浮；飞行时上升</li>
+                        <li>🕊 按钮：飞行开关；飞行时用 ⤓ 按钮下降</li>
+                        <li>点下方物品栏：切换手里的方块</li>
+                        <li>右上角 🧭：景点导览；🏫：回到校门</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="help-foot">小提示：走进七色花苑的水塘可以游泳；沿着教学楼西侧的室外楼梯走上去，就是挂满各国旗帜的观天下广场。</div>
+        </div>
+    </div>
+
+    <div id="fatal" class="hidden"><div class="fatal-box" id="fatalText"></div></div>
+</div>
+<script>
+
+/* ================= atlas.js ================= */
+/* ============================================================
+ *  方块校园 · 纹理图集（纯像素手绘生成，不依赖任何图片）
+ *  16×16 的小瓦片排进 256×256 的图集里，共 16 列
+ * ============================================================ */
+const ATLAS_SIZE = 256;
+const TILE_PX = 16;
+const ATLAS_COLS = 16;
+const atlasData = new Uint8Array(ATLAS_SIZE * ATLAS_SIZE * 4);
+const TILES = {};
+let _tileCount = 0;
+
+function _cl(v) { return v < 0 ? 0 : (v > 255 ? 255 : (v | 0)); }
+
+function hash2(x, y, s) {
+  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 362437)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) | 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function paintTile(name, fn) {
+  const idx = _tileCount++;
+  if (idx >= ATLAS_COLS * ATLAS_COLS) throw new Error('图集瓦片数量超出上限');
+  TILES[name] = idx;
+  const ox = (idx % ATLAS_COLS) * TILE_PX;
+  const oy = Math.floor(idx / ATLAS_COLS) * TILE_PX;
+  const px = (x, y, r, g, b, a) => {
+    if (x < 0 || y < 0 || x >= TILE_PX || y >= TILE_PX) return;
+    const i = ((oy + y) * ATLAS_SIZE + ox + x) * 4;
+    atlasData[i] = r < 0 ? 0 : (r > 255 ? 255 : r | 0);
+    atlasData[i + 1] = g < 0 ? 0 : (g > 255 ? 255 : g | 0);
+    atlasData[i + 2] = b < 0 ? 0 : (b > 255 ? 255 : b | 0);
+    atlasData[i + 3] = a === undefined ? 255 : a;
+  };
+  fn(px, idx);
+}
+
+// 带噪点的纯色底
+function _noise(px, r, g, b, amp, seed) {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const n = (hash2(x, y, seed) - 0.5) * 2 * amp;
+    px(x, y, _cl(r + n), _cl(g + n), _cl(b + n), 255);
+  }
+}
+
+// ---------------- 地表 / 自然 ----------------
+paintTile('grass_top', (px) => {
+  _noise(px, 96, 168, 64, 13, 11);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const r = hash2(x, y, 12);
+    if (r < 0.08) px(x, y, 120, 190, 84, 255);
+    else if (r > 0.93) px(x, y, 78, 142, 52, 255);
+  }
+});
+
+paintTile('dirt', (px) => {
+  _noise(px, 134, 96, 67, 15, 21);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const r = hash2(x, y, 22);
+    if (r < 0.07) px(x, y, 104, 72, 50, 255);
+    else if (r > 0.93) px(x, y, 160, 120, 86, 255);
+  }
+});
+
+paintTile('grass_side', (px) => {
+  _noise(px, 134, 96, 67, 13, 23);
+  for (let x = 0; x < 16; x++) {
+    const gh = 3 + (hash2(x, 0, 24) < 0.5 ? 1 : 0);
+    for (let y = 0; y < gh; y++) {
+      const n = (hash2(x, y, 25) - 0.5) * 20;
+      px(x, y, _cl(92 + n), _cl(164 + n), _cl(62 + n), 255);
+    }
+    px(x, gh, 74, 136, 52, 255);
+  }
+});
+
+paintTile('stone', (px) => {
+  _noise(px, 128, 132, 136, 11, 31);
+  for (let i = 0; i < 7; i++) {
+    const sx = Math.floor(hash2(i, 1, 32) * 14), sy = Math.floor(hash2(i, 2, 32) * 14);
+    px(sx, sy, 104, 108, 114, 255); px(sx + 1, sy, 110, 114, 120, 255); px(sx + 2, sy + 1, 100, 104, 110, 255);
+  }
+});
+
+paintTile('stone_bricks', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const row = Math.floor(y / 8);
+    const mortar = (y % 8 === 0) || ((x + (row % 2) * 4) % 8 === 0);
+    if (mortar) { px(x, y, 98, 102, 108, 255); continue; }
+    const n = (hash2(x, y, 41) - 0.5) * 16;
+    const base = 140 + ((x + y * 3 + row * 5) % 4 === 0 ? 8 : 0);
+    px(x, y, _cl(base + n), _cl(base + 3 + n), _cl(base + 7 + n), 255);
+  }
+});
+
+paintTile('paving_light', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const joint = (x % 8 === 0) || (y % 8 === 0);
+    const n = (hash2(x, y, 51) - 0.5) * 12;
+    if (joint) { px(x, y, 182, 178, 168, 255); continue; }
+    const tint = (Math.floor(x / 8) + Math.floor(y / 8)) % 2 === 0 ? 0 : 5;
+    px(x, y, _cl(220 - tint + n), _cl(215 - tint + n), _cl(203 - tint + n), 255);
+  }
+});
+
+paintTile('paving_dark', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const joint = (x % 8 === 0) || (y % 8 === 0);
+    const n = (hash2(x, y, 53) - 0.5) * 10;
+    if (joint) { px(x, y, 60, 65, 72, 255); continue; }
+    const tint = (Math.floor(x / 8) + Math.floor(y / 8)) % 2 === 0 ? 0 : 7;
+    px(x, y, _cl(88 + tint + n), _cl(94 + tint + n), _cl(102 + tint + n), 255);
+  }
+});
+
+paintTile('sand', (px) => {
+  _noise(px, 222, 205, 152, 11, 61);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    if (hash2(x, y, 62) < 0.06) px(x, y, 204, 186, 132, 255);
+  }
+});
+
+paintTile('bedrock', (px) => {
+  _noise(px, 58, 60, 66, 22, 63);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    if (hash2(x, y, 64) < 0.12) px(x, y, 34, 36, 42, 255);
+  }
+});
+
+// ---------------- 水 ----------------
+paintTile('water', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const n = (hash2(x, y, 71) - 0.5) * 14;
+    let r = 58 + n, g = 138 + n, b = 212 + n;
+    const wave = (x + Math.floor(y * 1.5)) % 9;
+    if (wave < 2 && hash2(x, y, 72) < 0.6) { r = 104; g = 176; b = 234; }
+    if (y > 11) { r -= 8; g -= 10; b -= 6; }
+    px(x, y, _cl(r), _cl(g), _cl(b), 188);
+  }
+});
+
+// ---------------- 木 / 建筑 ----------------
+paintTile('planks', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const n = (hash2(x, y, 81) - 0.5) * 10;
+    let r = 196, g = 152, b = 98;
+    if (y % 4 === 3) { r = 150; g = 110; b = 70; }
+    else if ((y + Math.floor(x / 8) * 2) % 4 === 0) { r += 8; g += 8; b += 6; }
+    if (x === ((Math.floor(y / 4) % 2) ? 4 : 11)) { r = 146; g = 106; b = 66; }
+    px(x, y, _cl(r + n), _cl(g + n * 0.8), _cl(b + n * 0.6), 255);
+  }
+});
+
+paintTile('wood_light', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const n = (hash2(x, y, 83) - 0.5) * 8;
+    let r = 226, g = 200, b = 152;
+    if (y % 4 === 3) { r = 192; g = 162; b = 116; }
+    if (x === ((Math.floor(y / 4) % 2) ? 6 : 13)) { r = 198; g = 168; b = 120; }
+    px(x, y, _cl(r + n), _cl(g + n), _cl(b + n), 255);
+  }
+});
+
+paintTile('wood_dark', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const n = (hash2(x, y, 85) - 0.5) * 12;
+    let r = 94, g = 64, b = 44;
+    if (x % 3 === 0) { r -= 12; g -= 9; b -= 6; }
+    else if (x % 5 === 1) { r += 8; g += 6; b += 4; }
+    px(x, y, _cl(r + n), _cl(g + n * 0.8), _cl(b + n * 0.6), 255);
+  }
+});
+
+paintTile('log_side', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const n = (hash2(x, y, 87) - 0.5) * 14;
+    let r = 112, g = 84, b = 56;
+    const streak = hash2(x, 3, 88);
+    if (streak < 0.22) { r -= 18; g -= 14; b -= 10; }
+    else if (streak > 0.8) { r += 12; g += 10; b += 6; }
+    px(x, y, _cl(r + n), _cl(g + n * 0.8), _cl(b + n * 0.6), 255);
+  }
+});
+
+paintTile('log_top', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const d = Math.hypot(x - 7.5, y - 7.5);
+    let r, g, b;
+    if (d > 6.9) { r = 96; g = 70; b = 46; }
+    else {
+      const ring = Math.floor(d) % 2 === 0;
+      const n = (hash2(x, y, 89) - 0.5) * 8;
+      r = (ring ? 178 : 148) + n; g = (ring ? 140 : 114) + n; b = (ring ? 94 : 74) + n;
+    }
+    px(x, y, _cl(r), _cl(g), _cl(b), 255);
+  }
+});
+
+paintTile('leaves', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const r0 = hash2(x, y, 91);
+    if (r0 < 0.13) { px(x, y, 0, 0, 0, 0); continue; }
+    const n = (hash2(x, y, 92) - 0.5) * 22;
+    let r = 52 + n, g = 122 + n, b = 52 + n;
+    if (r0 > 0.82) { r = 88 + n; g = 160 + n; b = 70 + n; }
+    else if (r0 > 0.66) { r = 36 + n; g = 96 + n; b = 44 + n; }
+    px(x, y, _cl(r), _cl(g), _cl(b), 255);
+  }
+});
+
+paintTile('bamboo', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const n = (hash2(x, y, 95) - 0.5) * 10;
+    let r = 128, g = 176, b = 80;
+    if (x >= 5 && x <= 10) { r += 26; g += 22; b += 16; }
+    if (y === 3 || y === 11) { r = 92; g = 138; b = 58; }
+    if (y === 4) { r += 22; g += 20; b += 14; }
+    if (x === 0 || x === 15) { r -= 16; g -= 18; b -= 12; }
+    px(x, y, _cl(r + n), _cl(g + n), _cl(b + n), 255);
+  }
+});
+
+paintTile('brick_red', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const row = Math.floor(y / 4);
+    const mortar = (y % 4 === 0) || ((x + (row % 2) * 4) % 8 === 0);
+    if (mortar) { px(x, y, 206, 196, 184, 255); continue; }
+    const n = (hash2(x, y, 97) - 0.5) * 14;
+    const dark = hash2(Math.floor((x + (row % 2) * 4) / 8), row, 98) < 0.3;
+    px(x, y, _cl((dark ? 152 : 174) + n), _cl((dark ? 66 : 80) + n), _cl((dark ? 52 : 64) + n), 255);
+  }
+});
+
+paintTile('wall_white', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const n = (hash2(x, y, 101) - 0.5) * 7;
+    let r = 243, g = 240, b = 233;
+    const patch = hash2(Math.floor(x / 4), Math.floor(y / 4), 102);
+    if (patch < 0.22) { r -= 5; g -= 6; b -= 8; }
+    else if (patch > 0.86) { r -= 2; g -= 2; b -= 3; }
+    px(x, y, _cl(r + n), _cl(g + n), _cl(b + n), 255);
+  }
+});
+
+paintTile('wall_red', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const n = (hash2(x, y, 105) - 0.5) * 9;
+    let r = 190, g = 48, b = 44;
+    if (x % 5 === 0) { r -= 10; g -= 4; b -= 4; }
+    if (y === 0) { r += 14; g += 8; b += 6; }
+    if (y === 15) { r -= 18; g -= 8; b -= 8; }
+    px(x, y, _cl(r + n), _cl(g + n * 0.6), _cl(b + n * 0.6), 255);
+  }
+});
+
+paintTile('window', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const frame = x <= 1 || x >= 14 || y <= 1 || y >= 14;
+    const mullion = x === 7 || x === 8 || y === 7 || y === 8;
+    if (frame) { px(x, y, 246, 248, 250, 255); continue; }
+    if (mullion) { px(x, y, 224, 232, 240, 255); continue; }
+    let r = 140 + (15 - y) * 4, g = 190 + (15 - y) * 4, b = 226 + (15 - y) * 3;
+    const s = x + y;
+    if (s === 9 || s === 10 || s === 15 || s === 16) { r += 44; g += 32; b += 20; }
+    if (x + y > 25) { r -= 14; g -= 10; b -= 4; }
+    px(x, y, _cl(r), _cl(g), _cl(b), 255);
+  }
+});
+
+paintTile('roof', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const n = (hash2(x, y, 111) - 0.5) * 8;
+    let r = 72, g = 84, b = 104;
+    if (y % 4 === 0) { r = 46; g = 56; b = 74; }
+    else if (y % 4 === 1 && ((x + Math.floor(y / 4)) % 2 === 0)) { r += 24; g += 24; b += 24; }
+    if (y % 4 !== 0 && ((x + Math.floor(y / 4) * 3) % 4 === 2)) { r -= 12; g -= 12; b -= 10; }
+    px(x, y, _cl(r + n), _cl(g + n), _cl(b + n), 255);
+  }
+});
+
+paintTile('door', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const n = (hash2(x, y, 115) - 0.5) * 8;
+    let r = 122, g = 78, b = 50;
+    const frame = x === 0 || x === 15 || y === 0 || y === 15 || (x === 7 && y < 7) || (x === 7 && y > 8);
+    if (frame) { r = 82; g = 52; b = 34; }
+    const panel = (x >= 2 && x <= 6 && (y >= 2 && y <= 6 || y >= 9 && y <= 13)) || (x >= 9 && x <= 13 && (y >= 2 && y <= 6 || y >= 9 && y <= 13));
+    if (panel && !frame) { r -= 12; g -= 8; b -= 6; if ((x === 2 || x === 6 || x === 9 || x === 13) && !(x === 7)) { /* keep */ } }
+    if (x === 13 && y === 8) { r = 236; g = 196; b = 96; } // 门把手
+    px(x, y, _cl(r + n), _cl(g + n * 0.8), _cl(b + n * 0.6), 255);
+  }
+});
+
+paintTile('bookshelf', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    px(x, y, 158, 116, 74, 255);
+  }
+  const rows = [[2, 6], [9, 13]];
+  const colors = [[178, 62, 56], [64, 110, 170], [222, 180, 76], [80, 148, 96], [150, 92, 168], [222, 132, 70], [236, 232, 220]];
+  for (const [y0, y1] of rows) {
+    for (let x = 2; x < 15; x++) {
+      const pick = colors[Math.floor(hash2(x, y0, 121) * colors.length)];
+      const h = y1 - (hash2(x, y0, 122) < 0.25 ? 1 : 0);
+      for (let y = y0; y <= y1; y++) {
+        if (x >= 14) { px(x, y, 96, 68, 44, 255); continue; }
+        const n = (hash2(x, y, 123) - 0.5) * 18;
+        px(x, y, _cl(pick[0] + n), _cl(pick[1] + n), _cl(pick[2] + n), 255);
+      }
+      if (x === 14) { px(x, y1, 96, 68, 44, 255); }
+      if (h < y1) px(x, y1, 96, 68, 44, 255);
+    }
+  }
+  for (let x = 0; x < 16; x++) { px(x, 0, 96, 68, 44, 255); px(x, 15, 96, 68, 44, 255); px(x, 7, 110, 78, 50, 255); px(x, 8, 110, 78, 50, 255); }
+});
+
+paintTile('blackboard', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const n = (hash2(x, y, 125) - 0.5) * 8;
+    let r = 38 + n, g = 84 + n, b = 64 + n;
+    if (x === 0 || x === 15 || y === 0 || y === 15) { r = 104; g = 74; b = 46; }
+    px(x, y, _cl(r), _cl(g), _cl(b), 255);
+  }
+  const chalk = (x, len) => { for (let i = 0; i < len; i++) px(x + i, 4, 224, 230, 222, 255); };
+  chalk(2, 5); chalk(9, 4); chalk(3, 8); chalk(2, 3); px(12, 10, 224, 230, 222, 255); px(13, 11, 224, 230, 222, 255);
+  for (let i = 0; i < 6; i++) px(2 + i, 11, 190, 200, 190, 255);
+});
+
+paintTile('gold_wood', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const n = (hash2(x, y, 131) - 0.5) * 12;
+    let r = 226, g = 176, b = 74;
+    if (x % 4 === 1) { r += 14; g += 14; b += 10; }
+    if (x % 4 === 3) { r -= 12; g -= 12; b -= 8; }
+    if (y === 0) { r += 10; g += 8; b += 6; }
+    px(x, y, _cl(r + n), _cl(g + n * 0.85), _cl(b + n * 0.5), 255);
+  }
+});
+
+paintTile('metal', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const n = (hash2(x, y, 135) - 0.5) * 8;
+    let r = 164, g = 176, b = 192;
+    if (y === 2) { r += 34; g += 34; b += 30; }
+    if (y === 13) { r -= 26; g -= 24; b -= 18; }
+    if ((x === 2 || x === 13) && (y === 2 || y === 13)) { r = 118; g = 128; b = 142; }
+    if (x === 0 || x === 15) { r -= 14; g -= 12; b -= 8; }
+    px(x, y, _cl(r + n), _cl(g + n), _cl(b + n), 255);
+  }
+});
+
+paintTile('iron', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const n = (hash2(x, y, 137) - 0.5) * 5;
+    let v = 224 + (x >= 4 && x <= 11 ? 12 : 0) - (x <= 1 || x >= 14 ? 26 : 0);
+    px(x, y, _cl(v + n), _cl(v + 3 + n), _cl(v + 8 + n), 255);
+  }
+});
+
+// ---------------- 运动场 ----------------
+paintTile('track', (px) => {
+  _noise(px, 202, 86, 64, 11, 141);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const r = hash2(x, y, 142);
+    if (r < 0.08) px(x, y, 172, 66, 50, 255);
+    else if (r > 0.94) px(x, y, 224, 110, 84, 255);
+  }
+});
+
+paintTile('white_paint', (px) => {
+  _noise(px, 242, 240, 234, 5, 143);
+});
+
+paintTile('turf', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const n = (hash2(x, y, 145) - 0.5) * 12;
+    const band = Math.floor(x / 8) % 2 === 0 ? 8 : -7;
+    px(x, y, _cl(84 + band + n), _cl(158 + band + n), _cl(72 + band + n * 0.8), 255);
+  }
+});
+
+// ---------------- 灯具 / 旗布 ----------------
+paintTile('lamp', (px) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const edge = x === 0 || x === 15 || y === 0 || y === 15;
+    if (edge) { px(x, y, 92, 82, 68, 255); continue; }
+    const d = Math.hypot(x - 7.5, y - 7.5);
+    const glow = Math.max(0, 1 - d / 8);
+    px(x, y, _cl(250 + glow * 5), _cl(206 + glow * 34), _cl(116 + glow * 74), 255);
+  }
+});
+
+function _paintWool(name, r, g, b, seed) {
+  paintTile(name, (px) => {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const n = (hash2(x, y, seed) - 0.5) * 12;
+      const weave = (x + y) % 2 === 0 ? 6 : -5;
+      px(x, y, _cl(r + weave + n), _cl(g + weave + n), _cl(b + weave + n), 255);
+    }
+  });
+}
+_paintWool('wool_red', 198, 58, 52, 151);
+_paintWool('wool_blue', 62, 112, 184, 152);
+_paintWool('wool_green', 78, 154, 92, 153);
+_paintWool('wool_yellow', 232, 190, 76, 154);
+_paintWool('wool_white', 240, 238, 230, 155);
+
+// ---------------- 花（十字贴片，透明底） ----------------
+function _paintFlower(name, pr, pg, pb, cr, cg, cb) {
+  paintTile(name, (px) => {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) px(x, y, 0, 0, 0, 0);
+    // 茎
+    for (let y = 7; y < 16; y++) {
+      const n = (hash2(7, y, 3) - 0.5) * 16;
+      px(7, y, _cl(74 + n), _cl(140 + n), _cl(62 + n), 255);
+    }
+    // 叶
+    const leaf = (x, y) => { const n = (hash2(x, y, 4) - 0.5) * 16; px(x, y, _cl(96 + n), _cl(166 + n), _cl(72 + n), 255); };
+    leaf(8, 11); leaf(8, 12); leaf(9, 10); leaf(9, 11);
+    leaf(6, 10); leaf(6, 11); leaf(5, 9); leaf(5, 10);
+    leaf(8, 14);
+    // 花瓣（以 (7,4) 为中心）
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const ax = Math.abs(dx), ay = Math.abs(dy);
+      if (ax + ay > 4 || ax > 3 || ay > 3) continue;
+      const x = 7 + dx, y = 4 + dy;
+      if (ax <= 1 && ay <= 1) { px(x, y, cr, cg, cb, 255); continue; }
+      const n = (hash2(dx + 5, dy + 5, 11) - 0.5) * 30;
+      px(x, y, _cl(pr + n), _cl(pg + n), _cl(pb + n), 255);
+    }
+  });
+}
+_paintFlower('flower_red', 226, 68, 74, 250, 214, 96);
+_paintFlower('flower_yellow', 246, 204, 72, 238, 128, 52);
+_paintFlower('flower_purple', 158, 104, 206, 248, 226, 130);
+_paintFlower('flower_white', 244, 242, 236, 248, 202, 84);
+
+/* ============================================================
+ *  方块定义
+ *  面顺序：0:+X  1:-X  2:+Y(顶)  3:-Y(底)  4:+Z(南)  5:-Z(北)
+ * ============================================================ */
+const ID = {
+  AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, STONE_BRICKS: 4, PAVING_LIGHT: 5, PAVING_DARK: 6, SAND: 7,
+  WATER: 8, PLANKS: 9, WOOD_LIGHT: 10, WOOD_DARK: 11, LOG: 12, LEAVES: 13, BRICK_RED: 14,
+  WALL_WHITE: 15, WALL_RED: 16, WINDOW: 17, ROOF: 18, DOOR: 19, BOOKSHELF: 20, BLACKBOARD: 21,
+  GOLD_WOOD: 22, METAL: 23, IRON: 24, TRACK: 25, WHITE_PAINT: 26, TURF: 27, BAMBOO: 28, LAMP: 29,
+  FLOWER_RED: 30, FLOWER_YELLOW: 31, FLOWER_PURPLE: 32, FLOWER_WHITE: 33,
+  WOOL_RED: 34, WOOL_BLUE: 35, WOOL_GREEN: 36, WOOL_YELLOW: 37, WOOL_WHITE: 38, BEDROCK: 39
+};
+
+const BLOCKS = [];
+function _defBlock(id, key, name, spec) {
+  const b = {
+    id, key, name,
+    solid: spec.solid !== false,
+    opaque: spec.opaque !== false,
+    water: !!spec.water,
+    cross: !!spec.cross,
+    emissive: !!spec.emissive,
+    unbreakable: !!spec.unbreakable,
+    tiles: [0, 0, 0, 0, 0, 0]
+  };
+  let side, top, bottom;
+  if (spec.cross) {
+    const t = TILES[spec.tile];
+    b.tiles = [t, t, t, t, t, t];
+  } else if (spec.all !== undefined) {
+    const t = TILES[spec.all];
+    b.tiles = [t, t, t, t, t, t];
+  } else if (spec.side !== undefined) {
+    side = TILES[spec.side];
+    top = TILES[spec.top !== undefined ? spec.top : spec.side];
+    bottom = TILES[spec.bottom !== undefined ? spec.bottom : spec.side];
+    b.tiles = [side, side, top, bottom, side, side];
+  } else {
+    const t = TILES[spec.tile];
+    b.tiles = [t, t, t, t, t, t];
+  }
+  if (b.tiles.some(t => t === undefined)) throw new Error('方块贴图缺失: ' + key + ' ' + JSON.stringify(spec));
+  BLOCKS[id] = b;
+}
+_defBlock(0, 'air', '空气', { all: 'wall_white', solid: false, opaque: false });
+_defBlock(ID.GRASS, 'grass', '草方块', { top: 'grass_top', side: 'grass_side', bottom: 'dirt' });
+_defBlock(ID.DIRT, 'dirt', '泥土', { all: 'dirt' });
+_defBlock(ID.STONE, 'stone', '石头', { all: 'stone' });
+_defBlock(ID.STONE_BRICKS, 'stone_bricks', '石砖', { all: 'stone_bricks' });
+_defBlock(ID.PAVING_LIGHT, 'paving_light', '浅色地砖', { all: 'paving_light' });
+_defBlock(ID.PAVING_DARK, 'paving_dark', '深色地砖', { all: 'paving_dark' });
+_defBlock(ID.SAND, 'sand', '沙子', { all: 'sand' });
+_defBlock(ID.WATER, 'water', '水', { tile: 'water', solid: false, opaque: false, water: true });
+_defBlock(ID.PLANKS, 'planks', '木板', { all: 'planks' });
+_defBlock(ID.WOOD_LIGHT, 'wood_light', '浅木', { all: 'wood_light' });
+_defBlock(ID.WOOD_DARK, 'wood_dark', '深色木', { all: 'wood_dark' });
+_defBlock(ID.LOG, 'log', '原木', { top: 'log_top', bottom: 'log_top', side: 'log_side' });
+_defBlock(ID.LEAVES, 'leaves', '树叶', { all: 'leaves', opaque: false });
+_defBlock(ID.BRICK_RED, 'brick_red', '红砖', { all: 'brick_red' });
+_defBlock(ID.WALL_WHITE, 'wall_white', '白墙', { all: 'wall_white' });
+_defBlock(ID.WALL_RED, 'wall_red', '红墙', { all: 'wall_red' });
+_defBlock(ID.WINDOW, 'window', '玻璃窗', { all: 'window' });
+_defBlock(ID.ROOF, 'roof', '屋顶瓦', { all: 'roof' });
+_defBlock(ID.DOOR, 'door', '木门', { top: 'wood_dark', bottom: 'wood_dark', side: 'door' });
+_defBlock(ID.BOOKSHELF, 'bookshelf', '书架', { top: 'planks', bottom: 'planks', side: 'bookshelf' });
+_defBlock(ID.BLACKBOARD, 'blackboard', '黑板', { all: 'blackboard' });
+_defBlock(ID.GOLD_WOOD, 'gold_wood', '金木', { all: 'gold_wood' });
+_defBlock(ID.METAL, 'metal', '金属', { all: 'metal' });
+_defBlock(ID.IRON, 'iron', '铁杆', { all: 'iron' });
+_defBlock(ID.TRACK, 'track', '塑胶跑道', { all: 'track' });
+_defBlock(ID.WHITE_PAINT, 'white_paint', '白色划线', { all: 'white_paint' });
+_defBlock(ID.TURF, 'turf', '足球草坪', { all: 'turf' });
+_defBlock(ID.BAMBOO, 'bamboo', '竹子', { all: 'bamboo' });
+_defBlock(ID.LAMP, 'lamp', '路灯', { all: 'lamp', emissive: true });
+_defBlock(ID.FLOWER_RED, 'flower_red', '小红花', { tile: 'flower_red', cross: true, solid: false, opaque: false });
+_defBlock(ID.FLOWER_YELLOW, 'flower_yellow', '小黄花', { tile: 'flower_yellow', cross: true, solid: false, opaque: false });
+_defBlock(ID.FLOWER_PURPLE, 'flower_purple', '小紫花', { tile: 'flower_purple', cross: true, solid: false, opaque: false });
+_defBlock(ID.FLOWER_WHITE, 'flower_white', '小白花', { tile: 'flower_white', cross: true, solid: false, opaque: false });
+_defBlock(ID.WOOL_RED, 'wool_red', '红布', { all: 'wool_red' });
+_defBlock(ID.WOOL_BLUE, 'wool_blue', '蓝布', { all: 'wool_blue' });
+_defBlock(ID.WOOL_GREEN, 'wool_green', '绿布', { all: 'wool_green' });
+_defBlock(ID.WOOL_YELLOW, 'wool_yellow', '黄布', { all: 'wool_yellow' });
+_defBlock(ID.WOOL_WHITE, 'wool_white', '白布', { all: 'wool_white' });
+_defBlock(ID.BEDROCK, 'bedrock', '基岩', { all: 'bedrock', unbreakable: true });
+
+// 快捷栏方块（9 格）
+const HOTBAR = [
+  { id: ID.GRASS, label: '草方块' },
+  { id: ID.PLANKS, label: '木板' },
+  { id: ID.WALL_WHITE, label: '白墙' },
+  { id: ID.WALL_RED, label: '红墙' },
+  { id: ID.WINDOW, label: '玻璃窗' },
+  { id: ID.ROOF, label: '屋顶瓦' },
+  { id: ID.STONE_BRICKS, label: '石砖' },
+  { id: ID.GOLD_WOOD, label: '金木' },
+  { id: ID.FLOWER_RED, label: '小红花' }
+];
+
+/* ================= world.js ================= */
+/* ============================================================
+ *  方块校园 · 世界生成（龙华外国语学校观湖校区 · 方块还原）
+ *  坐标：x 向东 0..79，z 向南 0..81，y 向上 0..35；地面表层 y=7，站立面 y=8
+ *  入口在南侧（z=80 一侧），主轴中心线 x=40.5
+ * ============================================================ */
+const WORLD = { W: 80, D: 82, H: 36, GROUND: 7, BASE_Y: 8 };
+
+function makeRng(seed) {
+  let s = seed >>> 0;
+  return function () {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+/* ---------- 景点（靠近时显示介绍卡，导览面板可传送） ---------- */
+const LANDMARKS = [
+  {
+    id: 'gate', name: '校门', icon: '🏫', anchor: [40.5, 8, 78.6], r: 4.0,
+    desc: '龙华区外国语学校教育集团观湖校区（原龙外本部），求知三路 6 号，2017 年 9 月正式启用。',
+    spot: { x: 40.5, y: 8, z: 77.6, yaw: 0, pitch: -0.04 }
+  },
+  {
+    id: 'dream', name: '梦想之门', icon: '🚪', anchor: [40.5, 8, 69.2], r: 6.6,
+    desc: '十几道白色方框层层递进，两旁绿植相迎——像少年一步一步越过山岗，迈进梦想之门。',
+    spot: { x: 40.5, y: 8, z: 74.9, yaw: 0, pitch: 0.02 }
+  },
+  {
+    id: 'source', name: '星空广场 · 源文化', icon: '📖', anchor: [40.5, 8, 59.5], r: 5.2,
+    desc: '广场中央的「源」文化雕塑：金色木板书卷，知源清本正，寻源头活水——这是龙外教育的起点。',
+    spot: { x: 40.5, y: 8, z: 63.4, yaw: Math.PI, pitch: -0.02 }
+  },
+  {
+    id: 'redhall', name: '红廊', icon: '🟥', anchor: [3.5, 8, 55], r: 10.4,
+    desc: '一段红色的长廊，每一幅画都寂静无声；走过时与它们凝望，画中语音却掷地有声。',
+    spot: { x: 5.0, y: 8, z: 64.6, yaw: 0.14, pitch: 0.0 }
+  },
+  {
+    id: 'garden', name: '七色花苑', icon: '🌷', anchor: [15.5, 8, 56], r: 10.8,
+    desc: '一座花园、一方水塘、一间书屋：草木繁茂，花香环绕，鱼戏莲叶，如鸣佩环。',
+    spot: { x: 13.5, y: 8, z: 62.5, yaw: -0.405, pitch: -0.1 }
+  },
+  {
+    id: 'library', name: '布衣书苑', icon: '📚', anchor: [23.5, 8, 60], r: 5.2,
+    desc: '窗明几净，翠竹掩映：木质书桌、满架书香，是静心读书的一方小天地。',
+    spot: { x: 23.5, y: 8, z: 61.45, yaw: 0, pitch: -0.02 }
+  },
+  {
+    id: 'bamboo', name: '竹石院', icon: '🎋', anchor: [15, 8, 72], r: 8.0,
+    desc: '峥嵘小石，劲节翠竹，相映成趣——清净雅致的庭院，承华夏竹石之文化。',
+    spot: { x: 10.5, y: 8, z: 72.5, yaw: -Math.PI / 2, pitch: -0.03 }
+  },
+  {
+    id: 'track', name: 'UU 运动空间', icon: '🏃', anchor: [66, 8, 62], r: 12.6,
+    desc: '有曲有直、有错有落、有趣有情的运动场地：红色跑道围着绿茵场，跑起来、跳起来！',
+    spot: { x: 66.0, y: 8, z: 54.3, yaw: Math.PI, pitch: -0.04 }
+  },
+  {
+    id: 'teaching', name: '教学楼', icon: '🏫', anchor: [40.5, 8, 47], r: 5.6,
+    desc: '前 3 后 2 共五栋楼，白墙木格栅、连廊相接；楼里藏着数字空间、创意工坊和满天星火的课堂。',
+    spot: { x: 40.5, y: 8, z: 51.5, yaw: 0, pitch: -0.24 }
+  },
+  {
+    id: 'bridge', name: '连廊', icon: '🌉', anchor: [57, 8, 28], r: 6.2,
+    desc: '把前后楼栋连在一起的空中连廊：木柱、玻璃栏、白顶棚，是课间串门的捷径。',
+    spot: { x: 54.6, y: 8, z: 31.6, yaw: -0.62, pitch: 0.6 }
+  },
+  {
+    id: 'rooftop', name: '观天下广场', icon: '🚩', anchor: [40.5, 20, 38], r: 12.0, minY: 18,
+    desc: '四楼小广场：各国旗帜环绕四周，中国国旗在正中央——心怀家国，面向世界。',
+    spot: { x: 41.6, y: 20, z: 41.6, yaw: -0.464, pitch: 0.72 }
+  },
+  {
+    id: 'taishan', name: '泰山石', icon: '🪨', anchor: [31.5, 8, 69], r: 4.6,
+    desc: '建校之初从泰山运来的巨石，沉稳浑厚，承载华夏文脉——教育无小事，效石敢担当。',
+    spot: { x: 31.4, y: 8, z: 72.6, yaw: 0, pitch: 0.2 }
+  }
+];
+
+/* ---------- 场景里的字牌（用 Canvas 实时绘制文字，贴到 3D 牌面上） ---------- */
+const SIGN_SPECS = [
+  { text: '龙华外国语学校', x: 40.5, y: 13.98, z: 77.03, w: 11.0, h: 1.72, face: 'S', bg: '#7d241c', fg: '#ffe7a6', border: '#f0c76a' },
+  { text: '小学部', x: 16.0, y: 11.52, z: 44.03, w: 3.4, h: 0.92, face: 'S', bg: '#33424f', fg: '#fff7e6', border: '#f2c66d' },
+  { text: '教学楼', x: 40.5, y: 11.52, z: 44.03, w: 3.4, h: 0.92, face: 'S', bg: '#33424f', fg: '#fff7e6', border: '#f2c66d' },
+  { text: '中学部', x: 65.0, y: 11.52, z: 44.03, w: 3.4, h: 0.92, face: 'S', bg: '#33424f', fg: '#fff7e6', border: '#f2c66d' },
+  { text: '数字空间', x: 23.0, y: 11.52, z: 25.03, w: 3.6, h: 0.92, face: 'S', bg: '#33424f', fg: '#fff7e6', border: '#f2c66d' },
+  { text: '创意工坊', x: 57.0, y: 11.52, z: 25.03, w: 3.6, h: 0.92, face: 'S', bg: '#33424f', fg: '#fff7e6', border: '#f2c66d' },
+  { text: '红廊', x: 4.5, y: 13.46, z: 68.03, w: 2.6, h: 0.95, face: 'S', bg: '#9c2a22', fg: '#ffe9b0', border: '#f0c76a' },
+  { text: '布衣书苑', x: 23.5, y: 12.5, z: 64.04, w: 3.2, h: 1.0, face: 'S', bg: '#5a3a22', fg: '#ffe9c4', border: '#d9b06a' },
+  { text: '七色花苑', x: 10, y: 10.5, z: 61.03, w: 2.8, h: 0.9, face: 'S', bg: '#4b3524', fg: '#fff3da', border: '#d9b06a' },
+  { text: '竹石院', x: 15, y: 10.5, z: 67.03, w: 2.8, h: 0.9, face: 'S', bg: '#4b3524', fg: '#fff3da', border: '#d9b06a' },
+  { text: 'UU运动空间', x: 66, y: 10.5, z: 47.03, w: 4.0, h: 0.9, face: 'S', bg: '#25648f', fg: '#ffffff', border: '#ffd166' },
+  { text: '源', x: 40.5, y: 12.35, z: 60.04, w: 1.05, h: 1.55, face: 'S', bg: 'none', fg: '#ffe6a3', border: 'none' },
+  { text: '泰山石', x: 31.5, y: 11.8, z: 69.04, w: 2.2, h: 1.45, face: 'S', bg: 'none', fg: '#8c1f18', border: 'none' },
+  { text: '观天下广场', x: 40.5, y: 21.0, z: 45.04, w: 6.0, h: 1.5, face: 'S', bg: '#8f2a20', fg: '#ffe9b0', border: '#f0c76a' }
+];
+
+/* ============================================================
+ *  世界生成主函数
+ * ============================================================ */
+function generateWorld() {
+  const W = WORLD.W, D = WORLD.D, H = WORLD.H, GROUND = WORLD.GROUND;
+  const w = new Uint8Array(W * H * D);
+  const inW = (x, y, z) => x >= 0 && z >= 0 && y >= 0 && x < W && z < D && y < H;
+  const set = (x, y, z, id) => { if (inW(x, y, z)) w[(y * D + z) * W + x] = id; };
+  const get = (x, y, z) => inW(x, y, z) ? w[(y * D + z) * W + x] : 0;
+  const fill = (x0, y0, z0, x1, y1, z1, id) => {
+    for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) set(x, y, z, id);
+  };
+  const ground = (x, z, id) => set(x, GROUND, z, id);
+  const groundRect = (x0, z0, x1, z1, id) => { for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) ground(x, z, id); };
+  const setIfAir = (x, y, z, id) => { if (get(x, y, z) === 0) set(x, y, z, id); };
+  const rng = makeRng(20240901);
+  const B = ID;
+
+  /* ---------- 1. 基础地形：基岩 / 石头 / 泥土 / 草地 ---------- */
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
+    set(x, 0, z, B.BEDROCK);
+    for (let y = 1; y <= 3; y++) set(x, y, z, B.STONE);
+    for (let y = 4; y <= 6; y++) set(x, y, z, B.DIRT);
+    set(x, GROUND, z, B.GRASS);
+  }
+
+  /* ---------- 2. 没有围墙的学校：外围低矮绿篱 ---------- */
+  const hedge = (x, z) => { set(x, 8, z, B.LEAVES); set(x, 9, z, B.LEAVES); };
+  for (let x = 1; x <= 78; x++) {
+    if (x < 37 || x > 43) hedge(x, 1);     // 北侧留出小门开口
+    if (x < 35 || x > 45) hedge(x, 80);    // 南侧留出校门开口
+  }
+  for (let z = 1; z <= 80; z++) { hedge(1, z); hedge(78, z); }
+
+  /* ---------- 3. 铺地：主轴线、广场、楼前步道、庭院、校门通道 ---------- */
+  // 主轴线（北段：北门 → 广场）
+  groundRect(38, 2, 42, 54, B.PAVING_LIGHT);
+  groundRect(37, 2, 37, 54, B.PAVING_DARK);
+  groundRect(43, 2, 43, 54, B.PAVING_DARK);
+  // 前后楼之间的庭院
+  groundRect(35, 12, 45, 31, B.PAVING_LIGHT);
+  groundRect(35, 12, 35, 31, B.PAVING_DARK);
+  groundRect(45, 12, 45, 31, B.PAVING_DARK);
+  // 前后楼两侧通道（连廊下方与楼梯旁）
+  groundRect(26, 24, 30, 46, B.PAVING_LIGHT);
+  groundRect(50, 24, 54, 46, B.PAVING_LIGHT);
+  // 楼前步道 z 44..46
+  groundRect(4, 44, 76, 46, B.PAVING_LIGHT);
+  groundRect(4, 46, 76, 46, B.PAVING_DARK);
+  // 南侧校门通道
+  groundRect(34, 74, 46, 80, B.PAVING_LIGHT);
+  groundRect(34, 74, 34, 80, B.PAVING_DARK);
+  groundRect(46, 74, 46, 80, B.PAVING_DARK);
+  // 大广场 x 28..52, z 47..76
+  for (let z = 47; z <= 76; z++) for (let x = 28; x <= 52; x++) {
+    let id = B.PAVING_LIGHT;
+    if (x === 28 || x === 52 || z === 47 || z === 76) id = B.PAVING_DARK;
+    else if ((z - 47) % 7 === 0) id = B.PAVING_DARK;
+    // 书卷雕塑下的圆形拼接
+    const d = Math.hypot(x + 0.5 - 40.5, z + 0.5 - 59.5);
+    if (d >= 4.0 && d <= 5.0) id = B.PAVING_DARK;
+    ground(x, z, id);
+  }
+  // 北门小径
+  groundRect(36, 0, 44, 2, B.PAVING_LIGHT);
+
+  /* ---------- 4. UU 运动空间：红色跑道 + 绿茵场 ---------- */
+  const TCX = 66.0, TCZ = 62.5, THW = 12.0, THD = 15.5, TR = 8.0, TW = 3.6;
+  const trackSd = (px, pz) => {
+    const qx = Math.abs(px - TCX) - (THW - TR);
+    const qz = Math.abs(pz - TCZ) - (THD - TR);
+    const ax = Math.max(qx, 0), az = Math.max(qz, 0);
+    return Math.hypot(ax, az) + Math.min(Math.max(qx, qz), 0) - TR;
+  };
+  for (let z = 45; z <= 79; z++) for (let x = 50; x <= 78; x++) {
+    const sd = trackSd(x + 0.5, z + 0.5);
+    if (sd <= 0.25) {
+      if (sd <= -(TW + 0.25)) ground(x, z, B.TURF);
+      else if (sd > -0.35 || Math.abs(sd + 1.85) < 0.42) ground(x, z, B.WHITE_PAINT);
+      else ground(x, z, B.TRACK);
+    } else if (sd <= 2.0) ground(x, z, B.PAVING_LIGHT);
+  }
+  // 球场白线（只画在草坪上）
+  const paintTurf = (x, z) => { if (get(x, GROUND, z) === B.TURF) ground(x, z, B.WHITE_PAINT); };
+  for (let z = 46; z <= 78; z++) for (let x = 52; x <= 78; x++) {
+    if (get(x, GROUND, z) !== B.TURF) continue;
+    const cx = x + 0.5, cz = z + 0.5;
+    if (x === 65) paintTurf(x, z); // 中线
+    const dc = Math.hypot(cx - 66.0, cz - 62.5);
+    if (Math.abs(dc - 3.4) < 0.55) paintTurf(x, z); // 中圈
+    // 禁区（北 / 南）
+    if (x === 61 || x === 70) { if ((z >= 51 && z <= 55) || (z >= 70 && z <= 74)) paintTurf(x, z); }
+    if (z === 55 && x >= 61 && x <= 70) paintTurf(x, z);
+    if (z === 70 && x >= 61 && x <= 70) paintTurf(x, z);
+  }
+  // 球门（南北各一）
+  for (const gz of [50, 75]) {
+    for (const gx of [63, 68]) for (let y = 8; y <= 10; y++) set(gx, y, gz, B.IRON);
+    for (let x = 64; x <= 67; x++) set(x, 10, gz, B.WHITE_PAINT);
+  }
+
+  /* ---------- 5. 七色花苑：水塘、沙滩边、小径 ---------- */
+  for (let z = 48; z <= 63; z++) for (let x = 8; x <= 26; x++) {
+    const d = Math.pow((x + 0.5 - 16.5) / 6.6, 2) + Math.pow((z + 0.5 - 55.0) / 4.4, 2);
+    if (d <= 1) {
+      set(x, 5, z, B.SAND); set(x, 6, z, B.WATER); set(x, 7, z, B.WATER);
+    } else if (d <= 1.38) {
+      ground(x, z, B.SAND);
+    }
+  }
+  groundRect(8, 61, 20, 61, B.PAVING_LIGHT);
+  groundRect(7, 61, 7, 61, B.PAVING_LIGHT);
+
+  /* ---------- 6. 红廊（西侧红色长廊，墙上是画框） ---------- */
+  groundRect(3, 44, 6, 66, B.BRICK_RED);
+  fill(2, 8, 44, 2, 11, 66, B.WOOD_DARK);
+  {
+    const artColors = [B.WOOL_RED, B.WOOL_YELLOW, B.WOOL_BLUE, B.WOOL_GREEN, B.WOOL_WHITE];
+    let ai = 0;
+    for (let z = 46; z <= 62; z += 4) {
+      const c = artColors[ai++ % artColors.length];
+      for (let y = 9; y <= 10; y++) { set(2, y, z, c); set(2, y, z + 1, c); }
+      // 画框描边
+      for (let y = 8; y <= 11; y++) { set(2, y, z - 1, B.WOOD_DARK); set(2, y, z + 2, B.WOOD_DARK); }
+    }
+    for (let z = 44; z <= 66; z++) {
+      if (z === 44 || (z - 45) % 3 === 0) {
+        fill(3, 8, z, 3, 11, z, B.WALL_RED);
+        fill(6, 8, z, 6, 11, z, B.WALL_RED);
+      }
+    }
+    fill(2, 12, 44, 2, 12, 66, B.WALL_RED);
+    fill(3, 12, 44, 6, 12, 66, B.WALL_RED);
+    fill(2, 12, 44, 7, 12, 44, B.WALL_RED);
+    fill(2, 12, 66, 7, 12, 66, B.WALL_RED);
+    fill(1, 13, 43, 7, 13, 67, B.ROOF);
+    for (const lz of [49, 55, 61]) { set(4, 11, lz, B.LAMP); set(5, 11, lz, B.LAMP); }
+  }
+
+  /* ---------- 7. 布衣书苑（花园里的开敞书屋） ---------- */
+  for (let z = 57; z <= 62; z++) for (let x = 21; x <= 26; x++) ground(x, z, B.PLANKS);
+  for (const [cx, cz] of [[21, 57], [26, 57], [21, 62], [26, 62]]) fill(cx, 8, cz, cx, 11, cz, B.WOOD_DARK);
+  fill(20, 12, 56, 27, 12, 63, B.ROOF);
+  fill(21, 13, 57, 26, 13, 62, B.ROOF);
+  fill(22, 14, 58, 25, 14, 61, B.ROOF);
+  fill(23, 15, 59, 24, 15, 60, B.GOLD_WOOD);
+  fill(22, 8, 57, 25, 9, 57, B.BOOKSHELF);
+  fill(22, 8, 62, 25, 9, 62, B.BOOKSHELF);
+  fill(26, 8, 59, 26, 9, 60, B.BLACKBOARD);
+  fill(23, 8, 59, 24, 8, 60, B.WOOD_LIGHT); // 书桌
+
+  /* ---------- 8. 树木（只种在草地上、且不穿过建筑） ---------- */
+  const tree = (x, z, h, r) => {
+    x = Math.round(x); z = Math.round(z);
+    if (get(x, GROUND, z) !== B.GRASS) return;
+    for (let i = 0; i < h; i++) if (get(x, 8 + i, z) !== 0) return;
+    for (let i = 0; i < h; i++) set(x, 8 + i, z, B.LOG);
+    const top = 8 + h;
+    for (let dy = -1; dy <= 1; dy++) {
+      const rr = dy === -1 ? r : r - 1;
+      for (let dz = -rr; dz <= rr; dz++) for (let dx = -rr; dx <= rr; dx++) {
+        if (rr > 0 && Math.abs(dx) === rr && Math.abs(dz) === rr) continue;
+        setIfAir(x + dx, top + dy, z + dz, B.LEAVES);
+      }
+    }
+    set(x, top, z, B.LOG);
+    setIfAir(x, top + 1, z, B.LEAVES);
+    setIfAir(x, top + 2, z, B.LEAVES);
+  };
+  const TREE_LIST = [
+    [5, 5, 4, 2], [11, 8, 5, 2], [17, 4, 4, 2], [23, 7, 5, 2], [29, 4, 4, 2], [33, 9, 4, 2],
+    [48, 4, 5, 2], [54, 8, 4, 2], [60, 4, 5, 2], [66, 7, 4, 2], [72, 5, 5, 2], [76, 10, 4, 2],
+    [4, 17, 4, 2], [4, 29, 5, 2], [4, 41, 4, 2], [76, 18, 4, 2], [76, 30, 5, 2], [76, 41, 4, 2],
+    [9, 27, 4, 2], [15, 29, 5, 2], [31, 28, 4, 2], [47, 28, 4, 2], [62, 27, 5, 2], [69, 29, 4, 2],
+    [10, 48, 4, 2], [26, 49, 4, 2]
+  ];
+  for (const t of TREE_LIST) tree(t[0], t[1], t[2], t[3]);
+
+  /* ---------- 9. 教学楼（前 3 后 2） ---------- */
+  const buildTeaching = (x0, x1, z0, z1, wallTop, opts) => {
+    opts = opts || {};
+    const roofY = wallTop + 1, paraY = roofY + 1;
+    const southZ = z1;
+    // 基座与清理
+    groundRect(x0 - 1, z0 - 1, x1 + 1, z1 + 1, B.STONE_BRICKS);
+    groundRect(x0, z0 - 1, x1, z1, B.PAVING_LIGHT);
+    fill(x0, 8, z0, x1, 10, z1, 0);
+    // 主体
+    fill(x0, 8, z0, x1, wallTop, z1 - 1, B.WALL_WHITE);
+    // 二层及以上向南出挑 1 格 → 底层柱廊
+    fill(x0, 11, z1, x1, wallTop, z1, B.WALL_WHITE);
+    fill(x0, 11, z1, x1, 11, z1, B.WOOD_LIGHT);
+    if (wallTop >= 16) fill(x0, 15, z1, x1, 15, z1, B.WOOD_LIGHT);
+    // 柱网
+    const cols = [];
+    for (let x = x0; x <= x1; x++) if ((x - x0) % 4 === 0 || x === x1) cols.push(x);
+    // 底层柱廊立柱
+    for (const cx of cols) fill(cx, 8, southZ, cx, 10, southZ, cx === x0 || cx === x1 ? B.WOOD_LIGHT : B.WALL_WHITE);
+    // 底层门窗（退进一格的墙面）
+    for (let bi = 0; bi + 1 < cols.length; bi++) {
+      const a = cols[bi] + 1, b = cols[bi + 1] - 1;
+      const width = b - a + 1;
+      if (width < 2) continue;
+      if (bi % 2 === 1) {
+        const dx0 = a + Math.floor((width - 2) / 2);
+        for (let y = 8; y <= 10; y++) { set(dx0, y, z1 - 1, B.DOOR); set(dx0 + 1, y, z1 - 1, B.DOOR); }
+      } else {
+        for (let y = 9; y <= 10; y++) { set(a, y, z1 - 1, B.WINDOW); set(a + 1, y, z1 - 1, B.WINDOW); }
+      }
+    }
+    // 各层窗带
+    const rowSets = [[9, 10]];
+    for (const fb of [12, 16]) if (fb + 2 <= wallTop) rowSets.push([fb + 1, fb + 2]);
+    // 南立面（上层）
+    for (const [y1, y2] of rowSets) {
+      if (y1 < 12) continue;
+      for (let bi = 0; bi + 1 < cols.length; bi++) {
+        const a = cols[bi] + 1, b = cols[bi + 1] - 1;
+        if (b - a + 1 < 2) continue;
+        for (let y = y1; y <= y2; y++) { set(a, y, z1, B.WINDOW); set(a + 1, y, z1, B.WINDOW); }
+      }
+    }
+    // 北立面
+    for (const [y1, y2] of rowSets) {
+      for (let bi = 0; bi + 1 < cols.length; bi++) {
+        const a = cols[bi] + 1, b = cols[bi + 1] - 1;
+        if (b - a + 1 < 2) continue;
+        for (let y = y1; y <= y2; y++) { set(a, y, z0, B.WINDOW); set(a + 1, y, z0, B.WINDOW); }
+      }
+    }
+    // 东西山墙
+    const zCols = [];
+    for (let z = z0; z <= z1 - 1; z++) if ((z - z0) % 4 === 0 || z === z1 - 1) zCols.push(z);
+    for (const sx of [x0, x1]) {
+      for (const [y1, y2] of rowSets) {
+        for (let bi = 0; bi + 1 < zCols.length; bi++) {
+          const a = zCols[bi] + 1, b = zCols[bi + 1] - 1;
+          if (b - a + 1 < 2) continue;
+          for (let y = y1; y <= y2; y++) { set(sx, y, a, B.WINDOW); set(sx, y, a + 1, B.WINDOW); }
+        }
+      }
+      fill(sx, 11, z0, sx, 11, z1 - 1, B.WOOD_LIGHT);
+      if (wallTop >= 16) fill(sx, 15, z0, sx, 15, z1 - 1, B.WOOD_LIGHT);
+    }
+    // 四角木色立柱
+    for (const [cx, cz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) fill(cx, 11, cz, cx, wallTop, cz, B.WOOD_LIGHT);
+    // 屋顶
+    const roofMat = opts.roofMat || B.ROOF;
+    fill(x0 - 1, roofY, z0 - 1, x1 + 1, roofY, z1 + 1, roofMat);
+    if (opts.rooftop) {
+      for (let z = z0 - 1; z <= z1 + 1; z++) for (let x = x0 - 1; x <= x1 + 1; x++) {
+        const edge = x === x0 - 1 || x === x1 + 1 || z === z0 - 1 || z === z1 + 1;
+        let id = edge ? B.PAVING_DARK : B.PAVING_LIGHT;
+        if (!edge && ((x + z * 2) % 6 === 0)) id = B.PAVING_DARK;
+        set(x, roofY, z, id);
+      }
+    }
+    // 女儿墙
+    for (let x = x0 - 1; x <= x1 + 1; x++) { set(x, paraY, z0 - 1, B.WALL_WHITE); set(x, paraY, z1 + 1, B.WALL_WHITE); }
+    for (let z = z0 - 1; z <= z1 + 1; z++) { set(x0 - 1, paraY, z, B.WALL_WHITE); set(x1 + 1, paraY, z, B.WALL_WHITE); }
+    if (opts.rooftop) {
+      // 西侧楼梯口留缺
+      for (let z = 32; z <= 33; z++) set(x0 - 1, paraY, z, 0);
+      // 南侧女儿墙加高，用来挂“观天下广场”字牌
+      for (let x = x0 - 1; x <= x1 + 1; x++) set(x, paraY + 1, z1 + 1, B.WALL_WHITE);
+      // 女儿墙压顶木条
+      for (let x = x0 - 1; x <= x1 + 1; x += 2) { set(x, paraY + 2, z1 + 1, B.ROOF); }
+    }
+    if (!opts.rooftop) {
+      // 屋顶设备与太阳能板
+      const ry = roofY + 1;
+      fill(x0 + 3, ry, z0 + 3, x0 + 5, ry + 1, z0 + 4, B.METAL);
+      fill(x1 - 6, ry, z0 + 3, x1 - 4, ry + 1, z0 + 4, B.METAL);
+      for (let z = z1 - 6; z <= z1 - 5; z++) for (let x = x0 + 7; x <= x1 - 7; x++) set(x, ry, z, B.WOOL_BLUE);
+    }
+  };
+
+  // 前 3 栋（三层，墙到 y=18，屋顶 y=19，女儿墙 y=20）
+  buildTeaching(6, 25, 32, 43, 18, { roofMat: B.ROOF });
+  buildTeaching(31, 49, 32, 43, 18, { roofMat: B.PAVING_LIGHT, rooftop: true });
+  buildTeaching(55, 74, 32, 43, 18, { roofMat: B.ROOF });
+  // 后 2 栋（两层，墙到 y=15，屋顶 y=16，女儿墙 y=17）
+  buildTeaching(12, 33, 12, 24, 15, { roofMat: B.ROOF });
+  buildTeaching(46, 67, 12, 24, 15, { roofMat: B.ROOF });
+
+  // 教学楼前的小花坛（避开台阶）
+  for (const [fx, fz] of [[8, 44], [24, 44], [57, 44], [72, 44]]) { /* 由地面铺装承载，不额外放方块 */ }
+
+  /* ---------- 10. 观天下广场（中间楼顶：各国旗帜环绕，中国国旗居中） ---------- */
+  {
+    const flagColors = [B.WOOL_RED, B.WOOL_WHITE, B.WOOL_BLUE, B.WOOL_GREEN, B.WOOL_YELLOW, B.WOOL_RED];
+    const poles = [[33, 34], [36, 34], [39, 34], [44, 34], [47, 34], [33, 41], [36, 41], [39, 41], [44, 41], [47, 41], [33, 37], [47, 37]];
+    poles.forEach(([px, pz], i) => {
+      for (let y = 20; y <= 23; y++) set(px, y, pz, B.IRON);
+      set(px, 20, pz, B.METAL);
+      const c = flagColors[i % flagColors.length];
+      set(px + 1, 23, pz, c);
+      set(px + 2, 23, pz, i % 3 === 1 ? B.WOOL_WHITE : c);
+    });
+    // 中央：中国国旗
+    for (let y = 20; y <= 27; y++) set(40, y, 37, B.IRON);
+    set(40, 20, 37, B.METAL);
+    fill(41, 25, 37, 46, 27, 37, B.WOOL_RED);
+    set(42, 27, 37, B.WOOL_YELLOW); // 大星
+    set(44, 26, 37, B.WOOL_YELLOW);
+    set(45, 27, 37, B.WOOL_YELLOW);
+    set(45, 25, 37, B.WOOL_YELLOW);
+    set(43, 25, 37, B.WOOL_YELLOW);
+  }
+
+  /* ---------- 11. 通往楼顶的室外楼梯（中间楼西侧） ---------- */
+  for (let k = 1; k <= 12; k++) {
+    const z = 44 - k; // 43 → 32
+    fill(28, 8, z, 29, 7 + k, z, B.WALL_WHITE);
+    set(28, 7 + k, z, B.WOOD_LIGHT);
+    set(29, 7 + k, z, B.WOOD_LIGHT);
+  }
+  // 楼梯顶的平台（接到屋顶西侧缺口）
+  fill(30, 8, 32, 30, 19, 33, B.WALL_WHITE);
+  fill(30, 19, 32, 30, 19, 33, B.WOOD_LIGHT);
+
+  /* ---------- 12. 空中连廊（前后楼之间，东西各一条） ---------- */
+  const bridge = (xc) => {
+    for (let z = 25; z <= 31; z++) {
+      for (let x = xc - 1; x <= xc + 1; x++) set(x, 12, z, B.WOOD_LIGHT);
+      set(xc - 1, 13, z, B.WINDOW);
+      set(xc + 1, 13, z, B.WINDOW);
+    }
+    for (const z of [26, 30]) fill(xc, 8, z, xc, 11, z, B.WOOD_DARK);
+    fill(xc - 2, 16, 25, xc + 2, 16, 31, B.WALL_WHITE);
+    for (let z = 25; z <= 31; z++) { set(xc - 2, 16, z, B.WOOD_DARK); set(xc + 2, 16, z, B.WOOD_DARK); }
+    set(xc, 15, 28, B.LAMP);
+  };
+  bridge(22);
+  bridge(57);
+
+  /* ---------- 13. 校门 + 梦想之门 + 花箱 ---------- */
+  // 校门：两根门柱 + 横梁 + 屋顶压顶
+  fill(33, 8, 75, 34, 12, 76, B.WALL_WHITE);
+  fill(46, 8, 75, 47, 12, 76, B.WALL_WHITE);
+  fill(33, 8, 75, 34, 8, 76, B.WOOD_DARK);
+  fill(46, 8, 75, 47, 8, 76, B.WOOD_DARK);
+  fill(33, 12, 75, 34, 12, 76, B.WOOD_LIGHT);
+  fill(46, 12, 75, 47, 12, 76, B.WOOD_LIGHT);
+  fill(33, 13, 75, 47, 14, 76, B.WALL_WHITE);
+  fill(33, 13, 75, 33, 14, 76, B.GOLD_WOOD);
+  fill(47, 13, 75, 47, 14, 76, B.GOLD_WOOD);
+  fill(32, 15, 75, 48, 15, 76, B.ROOF);
+  set(33, 16, 75, B.GOLD_WOOD); set(47, 16, 75, B.GOLD_WOOD);
+  fill(36, 8, 75, 44, 12, 76, 0); // 门洞（保险起见清空）
+
+  // 梦想之门：10 道白色方框，逐层递进
+  for (let i = 0; i < 10; i++) {
+    const z = 73 - i;
+    fill(36, 8, z, 36, 13, z, B.WALL_WHITE);
+    fill(44, 8, z, 44, 13, z, B.WALL_WHITE);
+    fill(36, 14, z, 44, 14, z, B.WALL_WHITE);
+    // 白框内侧的木色细边，让每道门框更立体
+    set(36, 13, z, B.WOOD_LIGHT); set(44, 13, z, B.WOOD_LIGHT);
+    if (i === 0 || i === 9) { set(40, 14, z, B.GOLD_WOOD); }
+  }
+  // 两旁花箱 + 绿植 + 小花
+  for (const [pa, pb] of [[34, 35], [45, 46]]) {
+    fill(pa, 8, 64, pb, 9, 73, B.STONE_BRICKS);
+    for (let z = 64; z <= 73; z++) {
+      set(pa, 10, z, B.LEAVES);
+      set(pb, 10, z, B.LEAVES);
+      if (z % 2 === 0) {
+        const f = [B.FLOWER_RED, B.FLOWER_YELLOW, B.FLOWER_PURPLE, B.FLOWER_WHITE][Math.floor(z / 2) % 4];
+        set(pa === 34 ? 34 : 46, 11, z, f);
+      }
+    }
+  }
+
+  /* ---------- 14. 源文化书卷雕塑（广场中心） ---------- */
+  fill(37, 8, 58, 43, 9, 60, B.STONE_BRICKS);
+  fill(38, 9, 59, 42, 9, 60, B.STONE_BRICKS);
+  // 摊开的古书：书脊在中间，两页向外层层变矮
+  const profile = [13, 14, 15, 15, 15, 14, 13]; // x=37..43 的页顶
+  for (let i = 0; i < 7; i++) {
+    const x = 37 + i;
+    const yTop = profile[i];
+    for (let y = 10; y <= yTop; y++) {
+      if (x === 40) { set(x, y, 59, B.WOOD_DARK); continue; }
+      set(x, y, 59, y === yTop ? B.WOOD_LIGHT : B.GOLD_WOOD); // 页顶露出浅色纸边
+    }
+  }
+  // 页边装饰（浅木页沿）
+  for (const y of [10, 13]) { set(37, y, 59, B.WOOD_LIGHT); set(43, y, 59, B.WOOD_LIGHT); }
+
+  /* ---------- 15. 泰山石（校门内西侧） ---------- */
+  fill(28, 8, 65, 33, 8, 70, B.STONE_BRICKS); // 基座
+  fill(30, 9, 66, 32, 13, 68, B.STONE);
+  fill(30, 14, 66, 31, 14, 67, B.STONE);
+  set(30, 15, 66, B.STONE);
+  fill(29, 9, 67, 29, 10, 68, B.STONE); // 侧面凸起
+  fill(31, 9, 69, 32, 9, 69, B.STONE);  // 前方小石
+  // 石上绿植点缀
+  set(29, 11, 67, B.LEAVES); set(32, 14, 66, B.LEAVES);
+
+  /* ---------- 16. 竹石院（西南角）：石头 + 竹子 ---------- */
+  const rock = (cx, cz, r) => {
+    for (let z = Math.floor(cz - r); z <= Math.ceil(cz + r); z++) for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+      if (get(x, GROUND, z) !== B.GRASS) continue;
+      const d = Math.hypot(x + 0.5 - cx, z + 0.5 - cz);
+      if (d > r) continue;
+      const h = d < r * 0.42 ? 2 : 1;
+      for (let y = 8; y < 8 + h; y++) set(x, y, z, B.STONE);
+    }
+  };
+  rock(9.0, 70.0, 1.8); rock(23.5, 73.0, 2.2); rock(13.0, 76.8, 1.6); rock(25.0, 76.5, 1.4);
+  groundRect(9, 72, 26, 72, B.PAVING_LIGHT);
+  groundRect(7, 72, 8, 72, B.PAVING_LIGHT);
+  const bambooCluster = (cx, cz, n) => {
+    for (let i = 0; i < n; i++) {
+      const x = Math.round(cx + (rng() - 0.5) * 5), z = Math.round(cz + (rng() - 0.5) * 5);
+      if (get(x, GROUND, z) !== B.GRASS || get(x, 8, z) !== 0) continue;
+      const h = 5 + Math.floor(rng() * 5);
+      for (let y = 8; y < 8 + h; y++) set(x, y, z, B.BAMBOO);
+      setIfAir(x, 8 + h, z, B.LEAVES);
+      setIfAir(x + 1, 8 + h - 1, z, B.LEAVES);
+      setIfAir(x, 8 + h - 1, z + 1, B.LEAVES);
+      setIfAir(x - 1, 8 + h - 2, z, B.LEAVES);
+    }
+  };
+  bambooCluster(12, 69, 5); bambooCluster(17, 75, 4); bambooCluster(21, 78, 5);
+  bambooCluster(6, 76, 4); bambooCluster(26, 69, 3); bambooCluster(15, 79, 3);
+
+  /* ---------- 17. 指路木牌（七色花苑 / 竹石院 / 运动空间） ---------- */
+  const signBoard = (cx, z) => {
+    for (const px of [cx - 1, cx + 1]) fill(px, 8, z, px, 10, z, B.WOOD_DARK);
+    fill(cx - 1, 10, z, cx + 1, 10, z, B.WOOD_DARK);
+  };
+  signBoard(10, 60); // 七色花苑
+  signBoard(15, 66); // 竹石院
+  // UU 运动空间：5 格宽的大木牌
+  for (const px of [64, 68]) fill(px, 8, 46, px, 10, 46, B.WOOD_DARK);
+  fill(64, 10, 46, 68, 10, 46, B.WOOD_DARK);
+
+  /* ---------- 18. 路灯 ---------- */
+  const lampPost = (x, z) => {
+    if (get(x, 8, z) !== 0) return;
+    set(x, 8, z, B.WOOD_DARK); set(x, 9, z, B.WOOD_DARK); set(x, 10, z, B.WOOD_DARK);
+    set(x, 11, z, B.LAMP);
+  };
+  for (const [x, z] of [[30, 62], [50, 62], [30, 56], [50, 56], [8, 45], [24, 45], [56, 45], [72, 45],
+    [58, 46], [75, 46], [58, 78], [75, 78], [8, 53], [20, 63], [36, 26], [44, 26], [30, 30], [53, 30]]) lampPost(x, z);
+
+  /* ---------- 19. 花与灌木（只在草地空格上自然生长） ---------- */
+  const flowerIds = [B.FLOWER_RED, B.FLOWER_YELLOW, B.FLOWER_PURPLE, B.FLOWER_WHITE];
+  // 七色花苑：成片分布
+  for (let z = 47; z <= 64; z++) for (let x = 8; x <= 27; x++) {
+    if (get(x, GROUND, z) !== B.GRASS || get(x, 8, z) !== 0) continue;
+    const r = rng();
+    if (r < 0.15) set(x, 8, z, flowerIds[Math.floor((x + Math.floor(z / 4) * 2) / 2) % 4]);
+    else if (r < 0.18) set(x, 8, z, B.LEAVES);
+  }
+  // 其他草地零散小花
+  for (let z = 3; z <= 78; z++) for (let x = 3; x <= 76; x++) {
+    if (get(x, GROUND, z) !== B.GRASS || get(x, 8, z) !== 0) continue;
+    if (z >= 47 && z <= 64 && x >= 8 && x <= 27) continue;
+    const r = rng();
+    if (r < 0.016) set(x, 8, z, flowerIds[Math.floor(rng() * 4)]);
+    else if (r < 0.018) set(x, 8, z, B.LEAVES);
+  }
+  // 水塘里的睡莲叶
+  for (const [lx, lz] of [[14, 54], [18, 56], [13, 57], [19, 53]]) {
+    if (get(lx, 7, lz) === B.WATER) set(lx, 8, lz, B.LEAVES);
+  }
+
+  return w;
+}
+
+/* ================= engine.js ================= */
+/* ============================================================
+ *  方块校园 · 引擎核心（纯逻辑，无 DOM 依赖，可在 Node 里单独测试）
+ * ============================================================ */
+
+/* ---------- 方块查询 ---------- */
+function getBlock(world, x, y, z) {
+  if (x < 0 || y < 0 || z < 0 || x >= WORLD.W || y >= WORLD.H || z >= WORLD.D) return 0;
+  return world[(y * WORLD.D + z) * WORLD.W + x];
+}
+function isSolidAt(world, x, y, z) {
+  const b = BLOCKS[getBlock(world, x, y, z)];
+  return !!(b && b.solid);
+}
+function isOpaqueAt(world, x, y, z) {
+  const b = BLOCKS[getBlock(world, x, y, z)];
+  return !!(b && b.opaque);
+}
+function isTargetable(id) {
+  return id !== 0 && !BLOCKS[id].water;
+}
+
+/* ---------- 立方体六个面 ----------
+ * 顺序：0:+X(东) 1:-X(西) 2:+Y(顶) 3:-Y(底) 4:+Z(南) 5:-Z(北)
+ * 每个面 4 个角按“从外侧看逆时针”排列；o 是相对方块原点的偏移，u/v 是贴图坐标 */
+const FACES = [
+  { dir: [1, 0, 0], axis: 0, shade: 0.82, corners: [
+    { o: [1, 0, 1], u: 0, v: 1 }, { o: [1, 0, 0], u: 1, v: 1 }, { o: [1, 1, 0], u: 1, v: 0 }, { o: [1, 1, 1], u: 0, v: 0 }] },
+  { dir: [-1, 0, 0], axis: 0, shade: 0.8, corners: [
+    { o: [0, 0, 0], u: 0, v: 1 }, { o: [0, 0, 1], u: 1, v: 1 }, { o: [0, 1, 1], u: 1, v: 0 }, { o: [0, 1, 0], u: 0, v: 0 }] },
+  { dir: [0, 1, 0], axis: 1, shade: 1.0, corners: [
+    { o: [0, 1, 1], u: 0, v: 1 }, { o: [1, 1, 1], u: 1, v: 1 }, { o: [1, 1, 0], u: 1, v: 0 }, { o: [0, 1, 0], u: 0, v: 0 }] },
+  { dir: [0, -1, 0], axis: 1, shade: 0.55, corners: [
+    { o: [0, 0, 0], u: 0, v: 0 }, { o: [1, 0, 0], u: 1, v: 0 }, { o: [1, 0, 1], u: 1, v: 1 }, { o: [0, 0, 1], u: 0, v: 1 }] },
+  { dir: [0, 0, 1], axis: 2, shade: 0.9, corners: [
+    { o: [0, 0, 1], u: 0, v: 1 }, { o: [1, 0, 1], u: 1, v: 1 }, { o: [1, 1, 1], u: 1, v: 0 }, { o: [0, 1, 1], u: 0, v: 0 }] },
+  { dir: [0, 0, -1], axis: 2, shade: 0.7, corners: [
+    { o: [1, 0, 0], u: 0, v: 1 }, { o: [0, 0, 0], u: 1, v: 1 }, { o: [0, 1, 0], u: 1, v: 0 }, { o: [1, 1, 0], u: 0, v: 0 }] }
+];
+
+const AO_LEVELS = [0.5, 0.69, 0.85, 1.0];
+const UV_EPS = 0.0008;
+
+function vertexAO(world, x, y, z, f, o) {
+  const F = FACES[f];
+  const nx = x + F.dir[0], ny = y + F.dir[1], nz = z + F.dir[2];
+  const a = F.axis, t1 = (a + 1) % 3, t2 = (a + 2) % 3;
+  const p1 = [nx, ny, nz], p2 = [nx, ny, nz], pc = [nx, ny, nz];
+  const s1 = o[t1] === 1 ? 1 : -1, s2 = o[t2] === 1 ? 1 : -1;
+  p1[t1] += s1; p2[t2] += s2; pc[t1] += s1; pc[t2] += s2;
+  const b1 = isOpaqueAt(world, p1[0], p1[1], p1[2]) ? 1 : 0;
+  const b2 = isOpaqueAt(world, p2[0], p2[1], p2[2]) ? 1 : 0;
+  const bc = isOpaqueAt(world, pc[0], pc[1], pc[2]) ? 1 : 0;
+  const level = (b1 && b2) ? 0 : 3 - (b1 + b2 + bc);
+  return AO_LEVELS[level];
+}
+
+/* ---------- 分块网格生成（16×16 的柱子一块） ---------- */
+const CHUNK_SIZE = 16;
+
+function buildChunkGeometry(world, cx, cz) {
+  const solid = { pos: [], uv: [], shade: [] };
+  const water = { pos: [], uv: [], shade: [] };
+  const x0 = cx * CHUNK_SIZE, x1 = Math.min(x0 + CHUNK_SIZE, WORLD.W);
+  const z0 = cz * CHUNK_SIZE, z1 = Math.min(z0 + CHUNK_SIZE, WORLD.D);
+  const W = WORLD.W, D = WORLD.D, H = WORLD.H;
+
+  const tileUV = (tile, cu, cv) => {
+    const u0 = (tile % ATLAS_COLS) / ATLAS_COLS;
+    const v0 = Math.floor(tile / ATLAS_COLS) / ATLAS_COLS;
+    const step = 1 / ATLAS_COLS;
+    return [u0 + (UV_EPS + cu * (1 - 2 * UV_EPS)) * step, v0 + (UV_EPS + cv * (1 - 2 * UV_EPS)) * step];
+  };
+  const put = (t, x, y, z, u, v, s) => { t.pos.push(x, y, z); t.uv.push(u, v); t.shade.push(s); };
+
+  const emitFace = (target, x, y, z, f, tile, useAO, emissive) => {
+    const F = FACES[f];
+    const base = emissive ? 1.0 : F.shade;
+    const vs = [];
+    for (let i = 0; i < 4; i++) {
+      const c = F.corners[i];
+      const s = emissive ? 1.0 : base * (useAO ? vertexAO(world, x, y, z, f, c.o) : 1.0);
+      vs.push({ px: x + c.o[0], py: y + c.o[1], pz: z + c.o[2], u: c.u, v: c.v, s });
+    }
+    const order = [0, 1, 2, 0, 2, 3];
+    for (const i of order) {
+      const v = vs[i];
+      const uv = tileUV(tile, v.u, v.v);
+      put(target, v.px, v.py, v.pz, uv[0], uv[1], v.s);
+    }
+  };
+
+  const emitCross = (target, x, y, z, tile) => {
+    const h = 0.92;
+    const planes = [
+      [[x + 0.15, y, z + 0.15], [x + 0.85, y, z + 0.85]],
+      [[x + 0.85, y, z + 0.15], [x + 0.15, y, z + 0.85]]
+    ];
+    for (const [a, b] of planes) {
+      const quad = [
+        [a[0], a[1], a[2], 0, 1], [b[0], b[1], b[2], 1, 1],
+        [b[0], b[1] + h, b[2], 1, 0], [a[0], a[1] + h, a[2], 0, 0]
+      ];
+      for (const order of [[0, 1, 2, 0, 2, 3], [0, 2, 1, 0, 3, 2]]) {
+        for (const i of order) {
+          const q = quad[i];
+          const uv = tileUV(tile, q[3], q[4]);
+          put(target, q[0], q[1], q[2], uv[0], uv[1], 0.93);
+        }
+      }
+    }
+  };
+
+  for (let y = 0; y < H; y++) {
+    for (let z = z0; z < z1; z++) {
+      for (let x = x0; x < x1; x++) {
+        const id = world[(y * D + z) * W + x];
+        if (id === 0) continue;
+        const def = BLOCKS[id];
+        if (def.cross) { emitCross(solid, x, y, z, def.tiles[0]); continue; }
+        if (def.water) {
+          for (let f = 0; f < 6; f++) {
+            const F = FACES[f];
+            const nid = getBlock(world, x + F.dir[0], y + F.dir[1], z + F.dir[2]);
+            if (nid === id) continue;
+            const nd = BLOCKS[nid];
+            if (nd && nd.opaque) continue;
+            emitFace(water, x, y, z, f, def.tiles[f], false, false);
+          }
+          continue;
+        }
+        for (let f = 0; f < 6; f++) {
+          const F = FACES[f];
+          const nid = getBlock(world, x + F.dir[0], y + F.dir[1], z + F.dir[2]);
+          if (nid !== 0) {
+            const nd = BLOCKS[nid];
+            if (nd.opaque) continue;
+          }
+          emitFace(solid, x, y, z, f, def.tiles[f], true, def.emissive);
+        }
+      }
+    }
+  }
+
+  const pack = (t) => ({ pos: new Float32Array(t.pos), uv: new Float32Array(t.uv), shade: new Float32Array(t.shade), count: t.pos.length / 3 });
+  return { solid: pack(solid), water: pack(water) };
+}
+
+function chunkGrid() {
+  return { nx: Math.ceil(WORLD.W / CHUNK_SIZE), nz: Math.ceil(WORLD.D / CHUNK_SIZE) };
+}
+
+/* ---------- 体素射线（DDA） ---------- */
+function raycastBlocks(world, ox, oy, oz, dx, dy, dz, maxDist) {
+  let x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz);
+  const stepX = dx > 0 ? 1 : (dx < 0 ? -1 : 0);
+  const stepY = dy > 0 ? 1 : (dy < 0 ? -1 : 0);
+  const stepZ = dz > 0 ? 1 : (dz < 0 ? -1 : 0);
+  const tDeltaX = dx !== 0 ? Math.abs(1 / dx) : Infinity;
+  const tDeltaY = dy !== 0 ? Math.abs(1 / dy) : Infinity;
+  const tDeltaZ = dz !== 0 ? Math.abs(1 / dz) : Infinity;
+  let tMaxX = dx !== 0 ? (stepX > 0 ? x + 1 - ox : ox - x) * tDeltaX : Infinity;
+  let tMaxY = dy !== 0 ? (stepY > 0 ? y + 1 - oy : oy - y) * tDeltaY : Infinity;
+  let tMaxZ = dz !== 0 ? (stepZ > 0 ? z + 1 - oz : oz - z) * tDeltaZ : Infinity;
+  let nx = 0, ny = 0, nz = 0, t = 0;
+  const startId = getBlock(world, x, y, z);
+  if (isTargetable(startId)) return { x, y, z, nx: 0, ny: 1, nz: 0, id: startId, dist: 0 };
+  for (let iter = 0; iter < 512; iter++) {
+    if (tMaxX <= tMaxY && tMaxX <= tMaxZ) {
+      t = tMaxX; x += stepX; tMaxX += tDeltaX; nx = -stepX; ny = 0; nz = 0;
+    } else if (tMaxY <= tMaxZ) {
+      t = tMaxY; y += stepY; tMaxY += tDeltaY; nx = 0; ny = -stepY; nz = 0;
+    } else {
+      t = tMaxZ; z += stepZ; tMaxZ += tDeltaZ; nx = 0; ny = 0; nz = -stepZ;
+    }
+    if (t > maxDist) return null;
+    if (x < 0 || x >= WORLD.W || z < 0 || z >= WORLD.D) return null;
+    if (y < 0 || y >= WORLD.H) continue;
+    const id = getBlock(world, x, y, z);
+    if (isTargetable(id)) return { x, y, z, nx, ny, nz, id, dist: t };
+  }
+  return null;
+}
+
+/* ---------- 玩家物理 ---------- */
+const PLAYER = { half: 0.3, height: 1.8, eye: 1.62, gravity: 26, jump: 8.6, walk: 4.4, sprint: 6.2, fly: 9.5 };
+
+function dirFromYawPitch(yaw, pitch) {
+  const cp = Math.cos(pitch);
+  return [-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
+}
+function yawPitchFromDir(dx, dy, dz) {
+  const len = Math.hypot(dx, dy, dz) || 1;
+  return { yaw: Math.atan2(-dx, -dz), pitch: Math.asin(Math.max(-1, Math.min(1, dy / len))) };
+}
+
+function playerBlocked(world, px, py, pz) {
+  const hw = PLAYER.half, h = PLAYER.height, E = 0.0006;
+  const x0 = Math.floor(px - hw + E), x1 = Math.floor(px + hw - E);
+  const y0 = Math.floor(py + E), y1 = Math.floor(py + h - E);
+  const z0 = Math.floor(pz - hw + E), z1 = Math.floor(pz + hw - E);
+  for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    if (isSolidAt(world, x, y, z)) return true;
+  }
+  return false;
+}
+
+function moveAxis(world, p, axis, amount) {
+  if (amount === 0) return false;
+  if (axis === 0) p.x += amount; else if (axis === 1) p.y += amount; else p.z += amount;
+  if (!playerBlocked(world, p.x, p.y, p.z)) return false;
+  const hw = PLAYER.half, E = 1e-4;
+  if (axis === 0) {
+    p.x = amount > 0 ? Math.floor(p.x + hw) - hw - E : Math.floor(p.x - hw) + 1 + hw + E;
+  } else if (axis === 1) {
+    p.y = amount > 0 ? Math.floor(p.y + PLAYER.height) - PLAYER.height - E : Math.floor(p.y) + 1 + E;
+  } else {
+    p.z = amount > 0 ? Math.floor(p.z + hw) - hw - E : Math.floor(p.z - hw) + 1 + hw + E;
+  }
+  let guard = 0;
+  while (playerBlocked(world, p.x, p.y, p.z) && guard++ < 16) {
+    if (axis === 0) p.x -= amount * 0.2; else if (axis === 1) p.y -= amount * 0.2; else p.z -= amount * 0.2;
+  }
+  return true;
+}
+
+function createPlayer(x, y, z, yaw, pitch) {
+  return { x, y, z, vx: 0, vy: 0, vz: 0, yaw: yaw || 0, pitch: pitch || 0, onGround: false, flying: false, inWater: false, bob: 0 };
+}
+
+function stepPlayer(p, input, dt, world) {
+  const feetId = getBlock(world, Math.floor(p.x), Math.floor(p.y + 0.2), Math.floor(p.z));
+  const inWater = !!(BLOCKS[feetId] && BLOCKS[feetId].water);
+  p.inWater = inWater;
+
+  // 期望的水平速度（相机朝向）
+  const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
+  const fwd = input.fwd || 0, str = input.str || 0;
+  let wx = -sy * fwd + cy * str;
+  let wz = -cy * fwd - sy * str;
+  const wl = Math.hypot(wx, wz);
+  if (wl > 1) { wx /= wl; wz /= wl; }
+  let speed;
+  if (p.flying) speed = input.shift ? 7.0 : PLAYER.fly;
+  else if (inWater) speed = 2.8;
+  else speed = (input.shift && fwd > 0.1) ? PLAYER.sprint : PLAYER.walk;
+  const accel = (p.onGround || p.flying || inWater) ? 14 : 5;
+  const k = Math.min(1, accel * dt);
+  p.vx += (wx * speed - p.vx) * k;
+  p.vz += (wz * speed - p.vz) * k;
+
+  // 垂直运动
+  const wasOnGround = p.onGround;
+  if (p.flying) {
+    const ty = (input.jump ? 1 : 0) - (input.shift ? 1 : 0);
+    p.vy += (ty * 7.5 - p.vy) * Math.min(1, 12 * dt);
+  } else if (inWater) {
+    p.vy -= PLAYER.gravity * 0.22 * dt;
+    if (input.jump) p.vy += 30 * dt;
+    p.vy *= Math.pow(0.03, dt);
+    if (p.vy < -3) p.vy = -3;
+    if (p.vy > 3.2) p.vy = 3.2;
+  } else {
+    if (input.jump && wasOnGround) p.vy = PLAYER.jump;
+    p.vy -= PLAYER.gravity * dt;
+    if (p.vy < -42) p.vy = -42;
+  }
+
+  p.onGround = false;
+  p.bumped = false;
+
+  // 水平移动（撞到一格高的台阶时自动抬脚上去）
+  const dx = p.vx * dt, dz = p.vz * dt;
+  const sx = p.x, sy0 = p.y, sz = p.z;
+  let hit = moveAxis(world, p, 0, dx);
+  hit = moveAxis(world, p, 2, dz) || hit;
+  const plainX = p.x, plainY = p.y, plainZ = p.z;
+  const canStep = (wasOnGround || inWater) && !p.flying && (dx !== 0 || dz !== 0);
+  if (hit && canStep) {
+    p.x = sx; p.y = sy0 + 1.02; p.z = sz;
+    if (!playerBlocked(world, p.x, p.y, p.z)) {
+      moveAxis(world, p, 0, dx);
+      moveAxis(world, p, 2, dz);
+      const stepAdv = Math.hypot(p.x - sx, p.z - sz);
+      const plainAdv = Math.hypot(plainX - sx, plainZ - sz);
+      if (playerBlocked(world, p.x, p.y, p.z) || stepAdv <= plainAdv + 1e-4) {
+        p.x = plainX; p.y = plainY; p.z = plainZ;
+      } else {
+        p.bumped = true;
+      }
+    } else {
+      p.x = plainX; p.y = plainY; p.z = plainZ;
+    }
+  }
+
+  // 垂直移动
+  const vyBefore = p.vy;
+  const hitY = moveAxis(world, p, 1, p.vy * dt);
+  if (hitY) {
+    if (vyBefore < 0) p.onGround = true;
+    p.vy = 0;
+  }
+
+  // 世界边界（防止走出地图掉下去）
+  p.x = Math.max(1.4, Math.min(WORLD.W - 1.4, p.x));
+  p.z = Math.max(1.4, Math.min(WORLD.D - 1.4, p.z));
+  if (p.y < -8) { p.y = -8; p.vy = 0; }
+
+  // 走路时相机轻微起伏
+  const hSpeed = Math.hypot(p.vx, p.vz);
+  if (p.onGround && hSpeed > 0.6) p.bob += hSpeed * dt * 2.2;
+  return { inWater, onGround: p.onGround, hit };
+}
+
+/* 判断放下的实心方块会不会卡住玩家 */
+function blockIntersectsPlayer(p, bx, by, bz) {
+  const hw = PLAYER.half, h = PLAYER.height;
+  return (p.x + hw > bx && p.x - hw < bx + 1 &&
+    p.y + h > by && p.y < by + 1 &&
+    p.z + hw > bz && p.z - hw < bz + 1);
+}
+
+/* ---------- 4×4 矩阵（列主序，和 WebGL 一致） ---------- */
+const Mat4 = {
+  perspective(fovy, aspect, near, far) {
+    const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, 2 * far * near * nf, 0
+    ]);
+  },
+  lookAt(eye, target, up) {
+    let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+    let zl = Math.hypot(zx, zy, zz) || 1; zx /= zl; zy /= zl; zz /= zl;
+    let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
+    let xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xy /= xl; xz /= xl;
+    const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+    return new Float32Array([
+      xx, yx, zx, 0,
+      xy, yy, zy, 0,
+      xz, yz, zz, 0,
+      -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+      -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+      -(zx * eye[0] + zy * eye[1] + zz * eye[2]), 1
+    ]);
+  },
+  multiply(a, b) {
+    const o = new Float32Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+      o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+    }
+    return o;
+  }
+};
+
+function cameraMatrices(eye, yaw, pitch, fovy, aspect, near, far) {
+  const d = dirFromYawPitch(yaw, pitch);
+  const view = Mat4.lookAt(eye, [eye[0] + d[0], eye[1] + d[1], eye[2] + d[2]], [0, 1, 0]);
+  const proj = Mat4.perspective(fovy, aspect, near, far);
+  const mvp = Mat4.multiply(proj, view);
+  return { view, proj, mvp, dir: d };
+}
+
+/* ================= render.js ================= */
+/* ============================================================
+ *  方块校园 · WebGL 渲染层
+ *  - 图集纹理（NEAREST 像素风）+ 分块 VBO
+ *  - 顶点色 aShade（面明暗 × AO）在片元里与贴图相乘
+ *  - 距离雾（与软件快照一致）、水面半透明 + 轻微波动、水下染色
+ *  - 天空：程序化渐变 + 太阳光晕 + 飘动的云
+ *  - 字牌：Canvas 2D 实时绘制文字贴到 3D 牌面
+ *  - 选中方块高亮线框
+ * ============================================================ */
+function createRenderer(canvas, world) {
+  const glOpts = { antialias: true, alpha: false, depth: true, stencil: false, powerPreference: 'high-performance' };
+  let gl = null;
+  try { gl = canvas.getContext('webgl', glOpts) || canvas.getContext('experimental-webgl', glOpts); } catch (e) { gl = null; }
+  if (!gl) return { ok: false, error: '当前浏览器不支持 WebGL' };
+
+  /* ---------- 着色器 ---------- */
+  const VS_MAIN = [
+    'attribute vec3 aPos;',
+    'attribute vec2 aUV;',
+    'attribute float aShade;',
+    'uniform mat4 uMVP;',
+    'uniform vec3 uCam;',
+    'uniform float uTime;',
+    'uniform float uWave;',
+    'varying vec2 vUV;',
+    'varying float vShade;',
+    'varying float vDist;',
+    'void main() {',
+    '  vec3 p = aPos;',
+    '  p.y += sin(p.x * 1.7 + uTime * 2.0 + p.z * 1.3) * 0.032 * uWave;',
+    '  gl_Position = uMVP * vec4(p, 1.0);',
+    '  vUV = aUV;',
+    '  vShade = aShade;',
+    '  vDist = distance(aPos, uCam);',
+    '}'
+  ].join('\n');
+
+  const FS_MAIN = [
+    'precision mediump float;',
+    'uniform sampler2D uTex;',
+    'uniform vec3 uFog;',
+    'uniform float uFogNear;',
+    'uniform float uFogFar;',
+    'uniform float uAlpha;',
+    'uniform float uCut;',
+    'uniform float uTint;',
+    'uniform vec3 uTintCol;',
+    'varying vec2 vUV;',
+    'varying float vShade;',
+    'varying float vDist;',
+    'void main() {',
+    '  vec4 c = texture2D(uTex, vUV);',
+    '  if (c.a < uCut) discard;',
+    '  float f = clamp((vDist - uFogNear) / max(0.001, uFogFar - uFogNear), 0.0, 1.0);',
+    '  f = f * f * (3.0 - 2.0 * f);',
+    '  vec3 col = c.rgb * vShade;',
+    '  col = mix(col, uFog, f);',
+    '  col = mix(col, uTintCol, uTint);',
+    '  gl_FragColor = vec4(col, c.a * uAlpha);',
+    '}'
+  ].join('\n');
+
+  const VS_SKY = [
+    'attribute vec2 aP;',
+    'varying vec2 vNdc;',
+    'void main() {',
+    '  vNdc = aP;',
+    '  gl_Position = vec4(aP, 0.9999, 1.0);',
+    '}'
+  ].join('\n');
+
+  const FS_SKY = [
+    'precision mediump float;',
+    'varying vec2 vNdc;',
+    'uniform vec3 uFwd;',
+    'uniform vec3 uRight;',
+    'uniform vec3 uUp;',
+    'uniform float uTan;',
+    'uniform float uAspect;',
+    'uniform vec3 uZenith;',
+    'uniform vec3 uHorizon;',
+    'uniform vec3 uSunDir;',
+    'uniform float uTime;',
+    'uniform float uUnder;',
+    'float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }',
+    'float noise(vec2 p) {',
+    '  vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);',
+    '  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);',
+    '}',
+    'float fbm(vec2 p) { return noise(p) * 0.55 + noise(p * 2.03 + 7.1) * 0.28 + noise(p * 4.11 + 3.3) * 0.17; }',
+    'void main() {',
+    '  vec3 d = normalize(uFwd + uRight * (vNdc.x * uAspect * uTan) + uUp * (vNdc.y * uTan));',
+    '  float h = d.y;',
+    '  vec3 col = mix(uHorizon, uZenith, pow(clamp(h, 0.0, 1.0), 0.55));',
+    '  if (h < 0.0) col = mix(uHorizon, uHorizon * 0.86, clamp(-h * 3.0, 0.0, 1.0));',
+    '  float sd = max(dot(d, uSunDir), 0.0);',
+    '  col += vec3(1.0, 0.93, 0.78) * (pow(sd, 180.0) * 0.85 + pow(sd, 8.0) * 0.12);',
+    '  if (h > 0.0) {',
+    '    vec2 cp = d.xz / (h + 0.28) * 1.35 + vec2(uTime * 0.006, uTime * 0.002);',
+    '    float cov = smoothstep(0.50, 0.78, fbm(cp)) * smoothstep(0.015, 0.22, h);',
+    '    float fade = 1.0 - smoothstep(0.55, 1.0, h) * 0.3;',
+    '    col = mix(col, vec3(1.0, 0.995, 0.985), cov * 0.82 * fade);',
+    '  }',
+    '  if (uUnder > 0.5) col = mix(col, vec3(0.10, 0.36, 0.62), 0.82);',
+    '  gl_FragColor = vec4(col, 1.0);',
+    '}'
+  ].join('\n');
+
+  const VS_LINE = [
+    'attribute vec3 aPos;',
+    'uniform mat4 uMVP;',
+    'uniform vec3 uOffset;',
+    'void main() {',
+    '  gl_Position = uMVP * vec4(aPos + uOffset, 1.0);',
+    '}'
+  ].join('\n');
+
+  const FS_LINE = [
+    'precision mediump float;',
+    'uniform vec4 uColor;',
+    'void main() {',
+    '  gl_FragColor = uColor;',
+    '}'
+  ].join('\n');
+
+  function compile(type, src, name) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      throw new Error('着色器编译失败(' + name + '): ' + gl.getShaderInfoLog(s));
+    }
+    return s;
+  }
+  function makeProgram(vsSrc, fsSrc, attribLocs, name) {
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc, name + '.vs'));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc, name + '.fs'));
+    for (const k in attribLocs) gl.bindAttribLocation(prog, attribLocs[k], k);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      throw new Error('着色器链接失败(' + name + '): ' + gl.getProgramInfoLog(prog));
+    }
+    return prog;
+  }
+  function uniforms(prog, names) {
+    const u = {};
+    for (const n of names) u[n] = gl.getUniformLocation(prog, n);
+    return u;
+  }
+
+  const main = { prog: makeProgram(VS_MAIN, FS_MAIN, { aPos: 0, aUV: 1, aShade: 2 }, 'main') };
+  main.u = uniforms(main.prog, ['uMVP', 'uCam', 'uTime', 'uWave', 'uTex', 'uFog', 'uFogNear', 'uFogFar', 'uAlpha', 'uCut', 'uTint', 'uTintCol']);
+  const sky = { prog: makeProgram(VS_SKY, FS_SKY, { aP: 0 }, 'sky') };
+  sky.u = uniforms(sky.prog, ['uFwd', 'uRight', 'uUp', 'uTan', 'uAspect', 'uZenith', 'uHorizon', 'uSunDir', 'uTime', 'uUnder']);
+  const line = { prog: makeProgram(VS_LINE, FS_LINE, { aPos: 0 }, 'line') };
+  line.u = uniforms(line.prog, ['uMVP', 'uOffset', 'uColor']);
+
+  /* ---------- 颜色常量 ---------- */
+  const SKY_ZENITH = [0.30, 0.55, 0.90];
+  const SKY_HORIZON = [0.80, 0.92, 0.99];
+  const SUN_DIR = (function () {
+    const v = [0.42, 0.58, 0.40], l = Math.hypot(v[0], v[1], v[2]);
+    return [v[0] / l, v[1] / l, v[2] / l];
+  })();
+  const FOG_AIR = [0.855, 0.93, 0.985];
+  const FOG_WATER = [0.12, 0.40, 0.66];
+  const TINT_WATER = [0.10, 0.36, 0.62];
+
+  /* ---------- 缓冲区工具 ---------- */
+  function uploadAttr(buf, data) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  }
+  function makeGeoBuffers(geo) {
+    const t = { posBuf: null, uvBuf: null, shadeBuf: null, count: 0 };
+    if (!geo || !geo.count) return t;
+    t.posBuf = gl.createBuffer(); uploadAttr(t.posBuf, geo.pos);
+    t.uvBuf = gl.createBuffer(); uploadAttr(t.uvBuf, geo.uv);
+    t.shadeBuf = gl.createBuffer(); uploadAttr(t.shadeBuf, geo.shade);
+    t.count = geo.count;
+    return t;
+  }
+  function releaseGeoBuffers(t) {
+    if (t.posBuf) gl.deleteBuffer(t.posBuf);
+    if (t.uvBuf) gl.deleteBuffer(t.uvBuf);
+    if (t.shadeBuf) gl.deleteBuffer(t.shadeBuf);
+    t.posBuf = t.uvBuf = t.shadeBuf = null; t.count = 0;
+  }
+  function bindMainGeo(t) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, t.posBuf);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, t.uvBuf);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, t.shadeBuf);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, 0);
+  }
+
+  /* ---------- 纹理 ---------- */
+  function makeTexture(source, w, h, linear) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    const f = linear ? gl.LINEAR : gl.NEAREST;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return tex;
+  }
+  const atlasTex = makeTexture(atlasData, ATLAS_SIZE, ATLAS_SIZE, false);
+
+  /* ---------- 字牌（Canvas 2D 绘制） ---------- */
+  function roundRectPath(g, x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.arcTo(x + w, y, x + w, y + h, r);
+    g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r);
+    g.arcTo(x, y, x + w, y, r);
+    g.closePath();
+  }
+  function makeSignCanvas(spec) {
+    const K = 72;
+    const w = Math.max(48, Math.round(spec.w * K)), h = Math.max(28, Math.round(spec.h * K));
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const g = cv.getContext('2d');
+    const transparent = spec.bg === 'none';
+    if (!transparent) {
+      const r = Math.min(h * 0.18, 16);
+      g.fillStyle = spec.bg;
+      roundRectPath(g, 0.5, 0.5, w - 1, h - 1, r);
+      g.fill();
+      if (spec.border && spec.border !== 'none') {
+        const lw = Math.max(2, h * 0.075);
+        g.strokeStyle = spec.border;
+        g.lineWidth = lw;
+        roundRectPath(g, lw, lw, w - lw * 2, h - lw * 2, r * 0.78);
+        g.stroke();
+      }
+    }
+    let fs = h * (transparent ? 0.82 : 0.6);
+    const maxW = w * (transparent ? 0.92 : 0.84);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const setFont = () => {
+      g.font = '900 ' + fs.toFixed(1) + 'px "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif';
+    };
+    setFont();
+    let guard = 0;
+    while (g.measureText(spec.text).width > maxW && fs > 8 && guard++ < 120) { fs -= 1; setFont(); }
+    const cx = w / 2, cy = h / 2 + fs * 0.03;
+    if (transparent) {
+      g.lineWidth = Math.max(2, fs * 0.075);
+      g.lineJoin = 'round';
+      g.strokeStyle = 'rgba(0,0,0,0.32)';
+      g.strokeText(spec.text, cx, cy + 1);
+      g.fillStyle = spec.fg;
+      g.fillText(spec.text, cx, cy);
+    } else {
+      g.fillStyle = 'rgba(0,0,0,0.3)';
+      g.fillText(spec.text, cx + 1, cy + Math.max(1, fs * 0.05));
+      g.fillStyle = spec.fg;
+      g.fillText(spec.text, cx, cy);
+    }
+    return cv;
+  }
+  const signs = [];
+  for (const spec of SIGN_SPECS) {
+    const cv = makeSignCanvas(spec);
+    const halfW = spec.w / 2, halfH = spec.h / 2;
+    const x0 = spec.x - halfW, x1 = spec.x + halfW, y0 = spec.y - halfH, y1 = spec.y + halfH, z = spec.z;
+    const geo = {
+      pos: [x0, y0, z, x1, y0, z, x1, y1, z, x0, y0, z, x1, y1, z, x0, y1, z],
+      uv: [0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0],
+      shade: [1, 1, 1, 1, 1, 1],
+      count: 6
+    };
+    const t = makeGeoBuffers(geo);
+    t.tex = makeTexture(cv, cv.width, cv.height, true);
+    t.spec = spec;
+    signs.push(t);
+  }
+
+  /* ---------- 天空全屏四边形 & 高亮线框 ---------- */
+  const skyBuf = gl.createBuffer();
+  uploadAttr(skyBuf, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
+
+  const cubeVerts = (function () {
+    const e = 0.004;
+    const corners = [];
+    for (let i = 0; i < 8; i++) {
+      const x = (i & 1) ? 1 + e : -e, y = (i & 2) ? 1 + e : -e, z = (i & 4) ? 1 + e : -e;
+      corners.push([x, y, z]);
+    }
+    const edges = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+    const out = [];
+    for (const [a, b] of edges) { out.push(corners[a][0], corners[a][1], corners[a][2], corners[b][0], corners[b][1], corners[b][2]); }
+    return new Float32Array(out);
+  })();
+  const cubeBuf = gl.createBuffer();
+  uploadAttr(cubeBuf, cubeVerts);
+
+  /* ---------- 分块几何 ---------- */
+  const grid = chunkGrid();
+  const chunks = [];
+  function rebuildChunk(cx, cz) {
+    const slot = cz * grid.nx + cx;
+    const geo = buildChunkGeometry(world, cx, cz);
+    if (!chunks[slot]) chunks[slot] = { cx, cz, solid: null, water: null };
+    const c = chunks[slot];
+    releaseGeoBuffers(c.solid || {});
+    releaseGeoBuffers(c.water || {});
+    c.solid = makeGeoBuffers(geo.solid);
+    c.water = makeGeoBuffers(geo.water);
+  }
+  for (let cz = 0; cz < grid.nz; cz++) for (let cx = 0; cx < grid.nx; cx++) rebuildChunk(cx, cz);
+
+  function blockChanged(x, y, z) {
+    const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);
+    const lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE;
+    const dirty = new Set([cx + ',' + cz]);
+    const add = (ax, az) => {
+      if (ax >= 0 && ax < grid.nx && az >= 0 && az < grid.nz) dirty.add(ax + ',' + az);
+    };
+    const bx = lx === 0 ? -1 : (lx === CHUNK_SIZE - 1 ? 1 : 0);
+    const bz = lz === 0 ? -1 : (lz === CHUNK_SIZE - 1 ? 1 : 0);
+    if (bx) add(cx + bx, cz);
+    if (bz) add(cx, cz + bz);
+    if (bx && bz) add(cx + bx, cz + bz);
+    dirty.forEach((key) => {
+      const p = key.split(',');
+      rebuildChunk(+p[0], +p[1]);
+    });
+  }
+
+  /* ---------- 渲染 ---------- */
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  gl.enable(gl.CULL_FACE);
+  gl.cullFace(gl.BACK);
+  gl.frontFace(gl.CCW);
+  gl.clearColor(SKY_HORIZON[0], SKY_HORIZON[1], SKY_HORIZON[2], 1);
+
+  function render(st) {
+    // 画布尺寸跟随 CSS 大小（限制 DPR ≤ 2）
+    const cw = canvas.clientWidth | 0, ch = canvas.clientHeight | 0;
+    if (cw > 0 && ch > 0) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.round(cw * dpr), h = Math.round(ch * dpr);
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    }
+    const W = canvas.width || 2, H = canvas.height || 2;
+    gl.viewport(0, 0, W, H);
+    const aspect = W / H;
+    const eye = st.eye;
+    const mvp = cameraMatrices(eye, st.yaw, st.pitch, st.fov, aspect, 0.08, 320).mvp;
+    const underwater = !!st.underwater;
+    const time = st.time || 0;
+
+    /* --- 天空 --- */
+    const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch), sy = Math.sin(st.yaw), cy = Math.cos(st.yaw);
+    const fwd = [-sy * cp, sp, -cy * cp];
+    const right = [cy, 0, -sy];
+    const up = [
+      right[1] * fwd[2] - right[2] * fwd[1],
+      right[2] * fwd[0] - right[0] * fwd[2],
+      right[0] * fwd[1] - right[1] * fwd[0]
+    ];
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.disable(gl.BLEND);
+    gl.useProgram(sky.prog);
+    gl.uniform3f(sky.u.uFwd, fwd[0], fwd[1], fwd[2]);
+    gl.uniform3f(sky.u.uRight, right[0], right[1], right[2]);
+    gl.uniform3f(sky.u.uUp, up[0], up[1], up[2]);
+    gl.uniform1f(sky.u.uTan, Math.tan(st.fov / 2));
+    gl.uniform1f(sky.u.uAspect, aspect);
+    gl.uniform3f(sky.u.uZenith, SKY_ZENITH[0], SKY_ZENITH[1], SKY_ZENITH[2]);
+    gl.uniform3f(sky.u.uHorizon, SKY_HORIZON[0], SKY_HORIZON[1], SKY_HORIZON[2]);
+    gl.uniform3f(sky.u.uSunDir, SUN_DIR[0], SUN_DIR[1], SUN_DIR[2]);
+    gl.uniform1f(sky.u.uTime, time);
+    gl.uniform1f(sky.u.uUnder, underwater ? 1 : 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.disableVertexAttribArray(1);
+    gl.disableVertexAttribArray(2);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    /* --- 世界 --- */
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(main.prog);
+    gl.uniformMatrix4fv(main.u.uMVP, false, mvp);
+    gl.uniform3f(main.u.uCam, eye[0], eye[1], eye[2]);
+    gl.uniform1f(main.u.uTime, time);
+    gl.uniform1f(main.u.uAlpha, 1.0);
+    gl.uniform3f(main.u.uTintCol, TINT_WATER[0], TINT_WATER[1], TINT_WATER[2]);
+    gl.uniform1f(main.u.uTint, underwater ? 0.3 : 0.0);
+    if (underwater) {
+      gl.uniform3f(main.u.uFog, FOG_WATER[0], FOG_WATER[1], FOG_WATER[2]);
+      gl.uniform1f(main.u.uFogNear, 0.5);
+      gl.uniform1f(main.u.uFogFar, 24);
+    } else {
+      gl.uniform3f(main.u.uFog, FOG_AIR[0], FOG_AIR[1], FOG_AIR[2]);
+      gl.uniform1f(main.u.uFogNear, 42);
+      gl.uniform1f(main.u.uFogFar, 115);
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(main.u.uTex, 0);
+
+    // 1) 不透明 + 镂空（树叶、花草）
+    gl.uniform1f(main.u.uCut, 0.45);
+    gl.uniform1f(main.u.uWave, 0.0);
+    gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+    for (let i = 0; i < chunks.length; i++) {
+      const c = chunks[i];
+      if (!c || !c.solid || !c.solid.count) continue;
+      bindMainGeo(c.solid);
+      gl.drawArrays(gl.TRIANGLES, 0, c.solid.count);
+    }
+
+    // 2) 字牌
+    gl.uniform1f(main.u.uCut, 0.05);
+    for (let i = 0; i < signs.length; i++) {
+      const s = signs[i];
+      gl.bindTexture(gl.TEXTURE_2D, s.tex);
+      bindMainGeo(s);
+      gl.drawArrays(gl.TRIANGLES, 0, s.count);
+    }
+
+    // 3) 水面（半透明，不写深度）
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.uniform1f(main.u.uCut, 0.04);
+    gl.uniform1f(main.u.uWave, 1.0);
+    gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+    for (let i = 0; i < chunks.length; i++) {
+      const c = chunks[i];
+      if (!c || !c.water || !c.water.count) continue;
+      bindMainGeo(c.water);
+      gl.drawArrays(gl.TRIANGLES, 0, c.water.count);
+    }
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.uniform1f(main.u.uWave, 0.0);
+
+    // 4) 选中方块高亮
+    if (st.highlight) {
+      gl.useProgram(line.prog);
+      gl.uniformMatrix4fv(line.u.uMVP, false, mvp);
+      gl.uniform3f(line.u.uOffset, st.highlight.x, st.highlight.y, st.highlight.z);
+      gl.uniform4f(line.u.uColor, 0.05, 0.06, 0.08, 0.9);
+      gl.bindBuffer(gl.ARRAY_BUFFER, cubeBuf);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+      gl.disableVertexAttribArray(1);
+      gl.disableVertexAttribArray(2);
+      gl.drawArrays(gl.LINES, 0, 24);
+    }
+  }
+
+  return { ok: true, gl, render, blockChanged };
+}
+
+/* ================= ui.js ================= */
+/* ============================================================
+ *  方块校园 · 页面交互与玩法
+ *  - 首屏、鼠标锁定视角 / 触屏摇杆、挖方块、放方块、快捷栏
+ *  - 12 个景点自动打卡 + 导览传送 + 帮助 + 音效
+ * ============================================================ */
+
+/* ---------- 小工具（供启动函数外部也能用到） ---------- */
+function bsClamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+
+function bsMakeAtlasCanvas() {
+  const cv = document.createElement('canvas');
+  cv.width = ATLAS_SIZE; cv.height = ATLAS_SIZE;
+  const g = cv.getContext('2d');
+  const img = g.createImageData(ATLAS_SIZE, ATLAS_SIZE);
+  img.data.set(atlasData);
+  g.putImageData(img, 0, 0);
+  return cv;
+}
+
+/* 把方块画成等距小图标（顶面 + 南面 + 东面），和游戏里看到的一致 */
+function bsMakeBlockIcon(atlasCanvas, id) {
+  const S = 48;
+  const cv = document.createElement('canvas');
+  cv.width = S; cv.height = S;
+  const g = cv.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  const def = BLOCKS[id];
+  const tileXY = function (t) { return [(t % ATLAS_COLS) * TILE_PX, Math.floor(t / ATLAS_COLS) * TILE_PX]; };
+  if (def.cross) {
+    const t = tileXY(def.tiles[0]);
+    g.drawImage(atlasCanvas, t[0], t[1], TILE_PX, TILE_PX, 7, 7, 34, 34);
+    return cv;
+  }
+  const cx = 24, ty = 9, hw = 15, hh = 7.5, eh = 15;
+  const face = function (tile, ox, oy, Ux, Uy, Vx, Vy) {
+    const t = tileXY(tile);
+    g.save();
+    g.setTransform(Ux, Uy, Vx, Vy, ox, oy);
+    g.drawImage(atlasCanvas, t[0], t[1], TILE_PX, TILE_PX, 0, 0, TILE_PX, TILE_PX);
+    g.restore();
+  };
+  const ux = hw / TILE_PX, uy = hh / TILE_PX, vy = eh / TILE_PX;
+  face(def.tiles[2], cx, ty, ux, uy, -ux, uy);          // 顶面
+  face(def.tiles[4], cx - hw, ty + hh, ux, uy, 0, vy);  // 南面
+  face(def.tiles[0], cx, ty + 2 * hh, ux, -uy, 0, vy);  // 东面
+  const poly = function (pts, alpha) {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = 'rgba(6, 12, 24, ' + alpha + ')';
+    g.beginPath();
+    g.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+    g.closePath();
+    g.fill();
+  };
+  const T = [cx, ty], R = [cx + hw, ty + hh], B = [cx, ty + 2 * hh], L = [cx - hw, ty + hh];
+  poly([L, B, [B[0], B[1] + eh], [L[0], L[1] + eh]], 0.10);
+  poly([B, R, [R[0], R[1] + eh], [B[0], B[1] + eh]], 0.24);
+  return cv;
+}
+
+/* ============================================================
+ *  启动
+ * ============================================================ */
+function bootBlockSchool() {
+  const doc = document;
+  const win = window;
+  const $ = function (id) { return doc.getElementById(id); };
+  const el = {};
+  ['hud', 'locIcon', 'locName', 'btnGuide', 'btnFly', 'btnSound', 'soundIco', 'btnHelp', 'btnHome',
+    'crosshair', 'aimTag', 'landmarkCard', 'lmIcon', 'lmName', 'lmBadge', 'lmDesc',
+    'hotLabel', 'hotbar', 'hintBar', 'toast', 'lockTip', 'touchUI', 'joy', 'joyKnob',
+    'tFly', 'tDown', 'tJump', 'tDig', 'tPlace', 'startScreen', 'btnStart', 'btnStartGuide',
+    'visitedCount', 'guidePanel', 'guideStat', 'btnGuideClose', 'guideList',
+    'helpPanel', 'btnHelpClose', 'fatal', 'fatalText', 'gl'
+  ].forEach(function (id) { el[id] = $(id); });
+
+  const raf = win.requestAnimationFrame ? win.requestAnimationFrame.bind(win) : function (cb) { return setTimeout(function () { cb(nowMs()); }, 16); };
+  const nowMs = function () { return (win.performance && win.performance.now) ? win.performance.now() : Date.now(); };
+
+  /* ---------- 常量 ---------- */
+  const SIM_DT = 1 / 120;
+  const REACH = 6.5;
+  const MOUSE_SENS = 0.0024;
+  const TOUCH_SENS = 0.0052;
+  const PITCH_LIMIT = 1.55;
+
+  /* ---------- 状态 ---------- */
+  let ready = false;
+  let started = false;
+  let world = null;
+  let renderer = null;
+  const startSpot = LANDMARKS[0].spot;
+  const player = createPlayer(startSpot.x, startSpot.y, startSpot.z, startSpot.yaw, startSpot.pitch);
+  let aimHit = null;
+  let gameTime = 0;
+  let lastT = nowMs();
+  let simAcc = 0;
+  let fovCur = 70;
+  let selected = 0;
+  let lookId = null, lookX = 0, lookY = 0;
+  let joyId = null, joyX = 0, joyY = 0;
+  let digHeld = false, placeHeld = false, digT = 0, placeT = 0;
+  let tJumpHeld = false, tDownHeld = false, tDigHeld = false, tPlaceHeld = false;
+  let locked = false;
+  let guideOpen = false, helpOpen = false;
+  let touchMode = false;
+  let muted = false;
+  let stats = { dig: 0, place: 0 };
+  const keys = Object.create(null);
+
+  const visited = new Set();
+  let currentLandmarkId = null;
+  let lmTimer = 0, toastTimer = 0, hintTimer = 0, tipTimer = 0;
+  let aimTagText = '';
+  let lastSpaceTap = 0;
+  let atlasCanvas = null;
+  let actx = null;
+
+  /* ---------- 本地存储 ---------- */
+  try {
+    const raw = win.localStorage.getItem('bs_visited_v1');
+    if (raw) {
+      JSON.parse(raw).forEach(function (id) {
+        if (LANDMARKS.some(function (L) { return L.id === id; })) visited.add(id);
+      });
+    }
+    muted = win.localStorage.getItem('bs_muted') === '1';
+  } catch (e) { /* 隐私模式 / file:// 下可能不可用，忽略 */ }
+  if (el.soundIco) el.soundIco.textContent = muted ? '🔇' : '🔊';
+
+  /* ============================================================
+   *  音效（WebAudio 合成短音，无外部资源）
+   * ============================================================ */
+  function ensureAudio() {
+    if (actx) return;
+    try {
+      const AC = win.AudioContext || win.webkitAudioContext;
+      if (AC) actx = new AC();
+    } catch (e) { actx = null; }
+  }
+  function resumeAudio() {
+    if (actx && actx.state === 'suspended' && actx.resume) { try { actx.resume(); } catch (e) { } }
+  }
+  function tone(f0, f1, dur, type, vol, t0) {
+    const o = actx.createOscillator();
+    const g = actx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t0);
+    o.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t0 + dur);
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(t0); o.stop(t0 + dur + 0.03);
+  }
+  function sfx(kind) {
+    if (muted || !actx) return;
+    try {
+      const t = actx.currentTime + 0.01;
+      if (kind === 'dig') { tone(240, 96, 0.075, 'square', 0.05, t); }
+      else if (kind === 'place') { tone(280, 430, 0.065, 'triangle', 0.07, t); }
+      else if (kind === 'deny') { tone(170, 110, 0.14, 'sawtooth', 0.035, t); }
+      else if (kind === 'tick') { tone(880, 880, 0.03, 'sine', 0.035, t); }
+      else if (kind === 'chime') { tone(660, 660, 0.12, 'sine', 0.07, t); tone(990, 990, 0.2, 'sine', 0.06, t + 0.11); }
+    } catch (e) { /* 忽略音频错误 */ }
+  }
+  function toggleMute() {
+    muted = !muted;
+    el.soundIco.textContent = muted ? '🔇' : '🔊';
+    try { win.localStorage.setItem('bs_muted', muted ? '1' : '0'); } catch (e) { }
+    if (!muted) { ensureAudio(); resumeAudio(); sfx('tick'); }
+  }
+
+  /* ============================================================
+   *  HUD 小提示
+   * ============================================================ */
+  function flashToast(msg, ms) {
+    el.toast.textContent = msg;
+    el.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.toast.classList.remove('show'); }, ms || 1600);
+  }
+
+  /* ============================================================
+   *  视角 / 输入辅助
+   * ============================================================ */
+  function clampPitch() { player.pitch = bsClamp(player.pitch, -PITCH_LIMIT, PITCH_LIMIT); }
+  function clearKeys() { for (const k in keys) keys[k] = false; }
+  function eyePos() {
+    const bob = (player.onGround && !player.flying) ? Math.sin(player.bob) * 0.045 : 0;
+    return [player.x, player.y + PLAYER.eye + bob, player.z];
+  }
+  function baseFov() { return touchMode ? 74 : 70; }
+
+  /* ============================================================
+   *  鼠标锁定（电脑端转视角）
+   * ============================================================ */
+  function lockPointer() {
+    if (touchMode || !started || guideOpen || helpOpen) return;
+    if (!el.gl.requestPointerLock) { scheduleLockTip(); return; }
+    try {
+      const pr = el.gl.requestPointerLock();
+      if (pr && pr.catch) pr.catch(function () { });
+    } catch (e) { }
+    scheduleLockTip();
+  }
+  function scheduleLockTip() {
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(updateLockTip, 350);
+  }
+  function updateLockTip() {
+    const show = started && !touchMode && !locked && !guideOpen && !helpOpen;
+    el.lockTip.classList.toggle('hidden', !show);
+  }
+  doc.addEventListener('pointerlockchange', function () {
+    locked = (doc.pointerLockElement === el.gl);
+    if (!locked) { digHeld = false; placeHeld = false; }
+    updateLockTip();
+  });
+  doc.addEventListener('pointerlockerror', function () { locked = false; updateLockTip(); });
+  el.lockTip.addEventListener('click', function () { lockPointer(); });
+
+  function setTouchMode(v) {
+    v = !!v;
+    if (touchMode === v && doc.body.classList.contains('touch') === v) {
+      if (started) el.touchUI.classList.toggle('hidden', !v);
+      updateLockTip();
+      return;
+    }
+    touchMode = v;
+    doc.body.classList.toggle('touch', v);
+    if (!v) {
+      joyId = null; joyX = 0; joyY = 0; lookId = null;
+      el.joyKnob.style.transform = 'translate(-50%, -50%)';
+      locked = (doc.pointerLockElement === el.gl);
+    }
+    if (started) el.touchUI.classList.toggle('hidden', !v);
+    updateLockTip();
+  }
+
+  /* ============================================================
+   *  开始 / 导览 / 帮助
+   * ============================================================ */
+  function startTour() {
+    if (!ready || started) return;
+    started = true;
+    el.startScreen.classList.add('hidden');
+    el.hud.classList.remove('hidden');
+    if (touchMode) el.touchUI.classList.remove('hidden');
+    lastT = nowMs();
+    simAcc = 0;
+    ensureAudio();
+    resumeAudio();
+    sfx('chime');
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(function () { el.hintBar.classList.add('fade'); }, 11000);
+    clearTimeout(tipTimer);
+    if (!touchMode) lockPointer(); else updateLockTip();
+    updateLandmark();
+  }
+
+  function openGuide() {
+    if (!ready || guideOpen) return;
+    clearKeys();
+    digHeld = placeHeld = false;
+    tJumpHeld = tDownHeld = tDigHeld = tPlaceHeld = false;
+    guideOpen = true;
+    refreshGuideUI();
+    el.guidePanel.classList.remove('hidden');
+    if (locked && doc.exitPointerLock) doc.exitPointerLock();
+    updateLockTip();
+  }
+  function closeGuide(relock) {
+    if (!guideOpen) return;
+    guideOpen = false;
+    el.guidePanel.classList.add('hidden');
+    updateLockTip();
+    if (relock && !touchMode && started && !locked) lockPointer();
+  }
+  function openHelp() {
+    if (!ready || helpOpen) return;
+    clearKeys();
+    digHeld = placeHeld = false;
+    helpOpen = true;
+    el.helpPanel.classList.remove('hidden');
+    if (locked && doc.exitPointerLock) doc.exitPointerLock();
+    updateLockTip();
+  }
+  function closeHelp(relock) {
+    if (!helpOpen) return;
+    helpOpen = false;
+    el.helpPanel.classList.add('hidden');
+    updateLockTip();
+    if (relock && !touchMode && started && !locked) lockPointer();
+  }
+
+  function teleportTo(L) {
+    const s = L.spot;
+    player.x = s.x; player.y = s.y; player.z = s.z;
+    player.vx = 0; player.vy = 0; player.vz = 0;
+    player.yaw = s.yaw; player.pitch = s.pitch;
+    player.flying = false; player.bob = 0; player.onGround = false; player.inWater = false;
+    simAcc = 0;
+    aimHit = null;
+    updateFlyBtn();
+  }
+  function travelTo(L) {
+    teleportTo(L);
+    if (guideOpen) { guideOpen = false; el.guidePanel.classList.add('hidden'); }
+    currentLandmarkId = undefined;
+    if (!started) {
+      startTour();
+    }
+    if (started) {
+      updateLandmark();
+      if (!touchMode && !locked) lockPointer();
+    }
+    updateLockTip();
+  }
+
+  /* ============================================================
+   *  景点打卡
+   * ============================================================ */
+  function saveVisited() {
+    try { win.localStorage.setItem('bs_visited_v1', JSON.stringify(Array.from(visited))); } catch (e) { }
+  }
+  function updateVisitedUI() {
+    el.visitedCount.textContent = String(visited.size);
+    el.guideStat.textContent = '已打卡 ' + visited.size + ' / ' + LANDMARKS.length;
+    if (!el.guideList) return;
+    const items = el.guideList.children;
+    for (let i = 0; i < items.length; i++) {
+      const L = LANDMARKS[i];
+      const done = visited.has(L.id);
+      items[i].classList.toggle('done', done);
+      const badge = items[i].querySelector('.gi-badge');
+      if (badge) {
+        badge.textContent = done ? '✓ 已打卡' : '待打卡';
+        badge.className = 'gi-badge' + (done ? ' done' : '');
+      }
+    }
+  }
+  function showLandmarkCard(L, isNew) {
+    el.lmIcon.textContent = L.icon;
+    el.lmName.textContent = L.name;
+    el.lmDesc.textContent = L.desc;
+    el.lmBadge.textContent = isNew ? '✨ 新打卡' : '✓ 已打卡';
+    el.lmBadge.className = 'lm-badge' + (isNew ? '' : ' done');
+    el.landmarkCard.classList.add('show');
+    clearTimeout(lmTimer);
+    lmTimer = setTimeout(function () { el.landmarkCard.classList.remove('show'); }, 6200);
+  }
+  function updateLandmark() {
+    let best = null, bestScore = Infinity;
+    for (let i = 0; i < LANDMARKS.length; i++) {
+      const L = LANDMARKS[i];
+      if (L.minY !== undefined && player.y < L.minY) continue;
+      if (L.maxY !== undefined && player.y > L.maxY) continue;
+      const dx = player.x - L.anchor[0], dy = player.y - L.anchor[1], dz = player.z - L.anchor[2];
+      const score = Math.sqrt(dx * dx + dy * dy + dz * dz) / L.r;
+      if (score <= 1 && score < bestScore) { best = L; bestScore = score; }
+    }
+    const nextId = best ? best.id : null;
+    if (nextId === currentLandmarkId) return;
+    currentLandmarkId = nextId;
+    if (best) {
+      el.locIcon.textContent = best.icon;
+      el.locName.textContent = best.name;
+      let isNew = false;
+      if (!visited.has(best.id)) {
+        visited.add(best.id); isNew = true;
+        saveVisited();
+        updateVisitedUI();
+        sfx('chime');
+      }
+      showLandmarkCard(best, isNew);
+    } else {
+      el.locIcon.textContent = '🏫';
+      el.locName.textContent = '龙华外国语学校';
+    }
+  }
+
+  /* ============================================================
+   *  快捷物品栏
+   * ============================================================ */
+  function selectHotbar(i, silent) {
+    selected = ((i % HOTBAR.length) + HOTBAR.length) % HOTBAR.length;
+    const items = el.hotbar.children;
+    for (let k = 0; k < items.length; k++) items[k].classList.toggle('sel', k === selected);
+    el.hotLabel.textContent = HOTBAR[selected].label;
+    if (!silent) sfx('tick');
+  }
+  function buildHotbarUI() {
+    el.hotbar.innerHTML = '';
+    HOTBAR.forEach(function (item, i) {
+      const b = doc.createElement('button');
+      b.type = 'button';
+      b.className = 'slot';
+      b.title = item.label + '（' + (i + 1) + '）';
+      b.appendChild(bsMakeBlockIcon(atlasCanvas, item.id));
+      const k = doc.createElement('span');
+      k.className = 'slot-key';
+      k.textContent = String(i + 1);
+      b.appendChild(k);
+      b.addEventListener('click', function () { b.blur(); selectHotbar(i); });
+      el.hotbar.appendChild(b);
+    });
+    selectHotbar(0, true);
+  }
+
+  /* ============================================================
+   *  景点导览列表
+   * ============================================================ */
+  function buildGuideUI() {
+    el.guideList.innerHTML = '';
+    LANDMARKS.forEach(function (L) {
+      const b = doc.createElement('button');
+      b.type = 'button';
+      b.className = 'guide-item';
+      b.setAttribute('data-id', L.id);
+      b.innerHTML = '<span class="gi-icon">' + L.icon + '</span>' +
+        '<span class="gi-body"><span class="gi-name">' + L.name + '<em class="gi-badge">待打卡</em></span>' +
+        '<span class="gi-desc">' + L.desc + '</span></span>' +
+        '<span class="gi-go">去看看 ›</span>';
+      b.addEventListener('click', function () { b.blur(); travelTo(L); });
+      el.guideList.appendChild(b);
+    });
+    updateVisitedUI();
+  }
+  function refreshGuideUI() { updateVisitedUI(); }
+
+  /* ============================================================
+   *  飞行
+   * ============================================================ */
+  function updateFlyBtn() {
+    const on = !!player.flying;
+    el.btnFly.classList.toggle('on', on);
+    el.tFly.classList.toggle('on', on);
+    const txt = el.btnFly.querySelector('.txt');
+    if (txt) txt.textContent = on ? '降落' : '飞行';
+  }
+  function toggleFly() {
+    if (!started || !ready) return;
+    player.flying = !player.flying;
+    player.vy = 0;
+    if (player.flying) flashToast(touchMode ? '🕊️ 飞行模式：⤒ 上升、⤓ 下降' : '🕊️ 飞行模式：空格上升、Shift 下降', 2200);
+    else flashToast('已降落，继续步行游览', 1400);
+    updateFlyBtn();
+  }
+
+  /* ============================================================
+   *  挖 / 放
+   * ============================================================ */
+  function currentAim() {
+    const eye = eyePos();
+    const d = dirFromYawPitch(player.yaw, player.pitch);
+    return raycastBlocks(world, eye[0], eye[1], eye[2], d[0], d[1], d[2], REACH);
+  }
+  function setBlockAt(x, y, z, id) {
+    world[(y * WORLD.D + z) * WORLD.W + x] = id;
+    renderer.blockChanged(x, y, z);
+  }
+  function tryDig() {
+    if (!ready) return false;
+    const h = currentAim();
+    if (!h) return false;
+    const id = getBlock(world, h.x, h.y, h.z);
+    if (!id) return false;
+    if (BLOCKS[id].unbreakable) {
+      flashToast('🪨 这是基岩，挖不动～', 1300);
+      sfx('deny');
+      return false;
+    }
+    setBlockAt(h.x, h.y, h.z, 0);
+    stats.dig++;
+    sfx('dig');
+    return true;
+  }
+  function tryPlace() {
+    if (!ready) return false;
+    const h = currentAim();
+    if (!h) return false;
+    const bx = h.x + h.nx, by = h.y + h.ny, bz = h.z + h.nz;
+    if (bx < 0 || by < 0 || bz < 0 || bx >= WORLD.W || by >= WORLD.H || bz >= WORLD.D) return false;
+    const cur = getBlock(world, bx, by, bz);
+    if (cur !== 0 && !BLOCKS[cur].water) return false;
+    const item = HOTBAR[selected];
+    const def = BLOCKS[item.id];
+    if (def.cross) {
+      if (!isSolidAt(world, bx, by - 1, bz)) { flashToast('🌱 小花要种在方块上面哦', 1400); sfx('deny'); return false; }
+    } else if (blockIntersectsPlayer(player, bx, by, bz)) {
+      flashToast('🚧 这里放不下，会挡住自己', 1400);
+      sfx('deny');
+      return false;
+    }
+    setBlockAt(bx, by, bz, item.id);
+    stats.place++;
+    sfx('place');
+    return true;
+  }
+
+  /* ============================================================
+   *  每帧游玩更新
+   * ============================================================ */
+  function updateAim() {
+    aimHit = currentAim();
+    let tag = '';
+    if (aimHit && isTargetable(aimHit.id)) {
+      const def = BLOCKS[aimHit.id];
+      if (def.unbreakable) tag = def.name + ' · 挖不动';
+      else tag = touchMode ? def.name : (def.name + ' · 左键挖 / 右键放');
+    }
+    if (tag !== aimTagText) {
+      aimTagText = tag;
+      el.aimTag.textContent = tag;
+      el.aimTag.classList.toggle('show', !!tag);
+    }
+  }
+  function updatePlay(dt) {
+    let fwdK = 0, strK = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) fwdK += 1;
+    if (keys['KeyS'] || keys['ArrowDown']) fwdK -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) strK += 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) strK -= 1;
+    const shiftKey = !!(keys['ShiftLeft'] || keys['ShiftRight']);
+    const input = {
+      fwd: bsClamp(fwdK - joyY, -1, 1),
+      str: bsClamp(strK + joyX, -1, 1),
+      jump: !!(keys['Space'] || tJumpHeld),
+      shift: !!(shiftKey || tDownHeld)
+    };
+    simAcc += dt;
+    let steps = 0;
+    while (simAcc >= SIM_DT && steps < 16) {
+      stepPlayer(player, input, SIM_DT, world);
+      simAcc -= SIM_DT;
+      steps++;
+    }
+    if (simAcc > SIM_DT) simAcc = 0;
+
+    sprinting = shiftKey && !player.flying && input.fwd > 0.1;
+
+    // 长按连续挖 / 放
+    if (digHeld || tDigHeld) {
+      digT -= dt;
+      if (digT <= 0) { digT = 0.26; tryDig(); }
+    } else digT = 0;
+    if (placeHeld || tPlaceHeld) {
+      placeT -= dt;
+      if (placeT <= 0) { placeT = 0.26; tryPlace(); }
+    } else placeT = 0;
+
+    updateLandmark();
+    updateAim();
+  }
+  let sprinting = false;
+
+  /* ============================================================
+   *  主循环
+   * ============================================================ */
+  function frame(now) {
+    raf(frame);
+    let dt = (now - lastT) / 1000;
+    lastT = now;
+    if (!(dt > 0)) dt = 0;
+    if (dt > 0.1) dt = 0.1;
+    gameTime += dt;
+    const active = started && ready && !guideOpen && !helpOpen;
+    if (active) {
+      updatePlay(dt);
+    } else if (aimTagText) {
+      aimTagText = '';
+      el.aimTag.classList.remove('show');
+      aimHit = null;
+    }
+    if (ready) {
+      const eye = eyePos();
+      const fovT = baseFov() + (sprinting ? 4 : 0);
+      fovCur += (fovT - fovCur) * Math.min(1, dt * 5);
+      const eb = getBlock(world, Math.floor(eye[0]), Math.floor(eye[1]), Math.floor(eye[2]));
+      const underwater = !!(BLOCKS[eb] && BLOCKS[eb].water);
+      renderer.render({
+        eye: eye,
+        yaw: player.yaw,
+        pitch: player.pitch,
+        fov: fovCur * Math.PI / 180,
+        time: now / 1000,
+        underwater: underwater,
+        highlight: (active && aimHit && isTargetable(aimHit.id)) ? aimHit : null
+      });
+    }
+  }
+
+  /* ============================================================
+   *  初始化
+   * ============================================================ */
+  function fatal(msg) {
+    el.startScreen.classList.add('hidden');
+    el.hud.classList.add('hidden');
+    el.touchUI.classList.add('hidden');
+    el.fatalText.innerHTML = '😢 3D 校园没能启动<br><span style="font-size:12.5px;opacity:.8">' + String(msg || '') + '</span><br><br>请换用支持 WebGL 的新版浏览器（Chrome / Edge / Safari / Firefox）再试试。<br><a href="../index.html">← 回到小游戏主页</a>';
+    el.fatal.classList.remove('hidden');
+  }
+
+  function init() {
+    try {
+      atlasCanvas = bsMakeAtlasCanvas();
+      world = generateWorld();
+      renderer = createRenderer(el.gl, world);
+    } catch (err) {
+      fatal(err && err.message ? err.message : err);
+      return;
+    }
+    if (!renderer || !renderer.ok) { fatal((renderer && renderer.error) || 'WebGL 初始化失败'); return; }
+
+    ready = true;
+    teleportTo(LANDMARKS[0]);
+    buildHotbarUI();
+    buildGuideUI();
+    updateVisitedUI();
+    updateFlyBtn();
+
+    el.btnStart.disabled = false;
+    el.btnStart.textContent = '开始游览 ▶';
+    lastT = nowMs();
+    raf(frame);
+  }
+
+  /* ============================================================
+   *  事件绑定
+   * ============================================================ */
+  function bindClick(btn, fn) {
+    if (!btn) return;
+    btn.addEventListener('click', function (e) {
+      if (btn.blur) btn.blur();
+      fn(e);
+    });
+  }
+  bindClick(el.btnStart, function () { startTour(); });
+  bindClick(el.btnStartGuide, function () { openGuide(); });
+  bindClick(el.btnGuide, function () { openGuide(); });
+  bindClick(el.btnGuideClose, function () { closeGuide(true); });
+  bindClick(el.btnHelp, function () { openHelp(); });
+  bindClick(el.btnHelpClose, function () { closeHelp(true); });
+  bindClick(el.btnFly, function () { toggleFly(); });
+  bindClick(el.btnSound, function () { toggleMute(); });
+  bindClick(el.btnHome, function () {
+    if (!started) return;
+    teleportTo(LANDMARKS[0]);
+    currentLandmarkId = undefined;
+    updateLandmark();
+    flashToast('🏫 已回到校门', 1300);
+    sfx('place');
+  });
+  el.guidePanel.addEventListener('click', function (e) { if (e.target === el.guidePanel) closeGuide(true); });
+  el.helpPanel.addEventListener('click', function (e) { if (e.target === el.helpPanel) closeHelp(true); });
+
+  /* ---------- 键盘 ---------- */
+  win.addEventListener('keydown', function (e) {
+    const code = e.code;
+    if (code === 'Escape') {
+      if (guideOpen) closeGuide(false);
+      if (helpOpen) closeHelp(false);
+      return;
+    }
+    if (!started || !ready) {
+      if ((code === 'Enter' || code === 'NumpadEnter') && ready && !guideOpen && !helpOpen) { e.preventDefault(); startTour(); }
+      return;
+    }
+    if (guideOpen || helpOpen) {
+      if (code === 'KeyG' && guideOpen) { closeGuide(false); }
+      return;
+    }
+    keys[code] = true;
+    if (code === 'Space' || code === 'ArrowUp' || code === 'ArrowDown' || code === 'ArrowLeft' || code === 'ArrowRight') e.preventDefault();
+    if (e.repeat) return;
+    if (code === 'KeyF') { toggleFly(); return; }
+    if (code === 'KeyG') { openGuide(); return; }
+    if (code === 'Space') {
+      const t = nowMs();
+      if (t - lastSpaceTap < 320) { lastSpaceTap = 0; toggleFly(); }
+      else lastSpaceTap = t;
+      return;
+    }
+    const m = /^Digit([1-9])$/.exec(code);
+    if (m) selectHotbar(parseInt(m[1], 10) - 1);
+  });
+  win.addEventListener('keyup', function (e) { keys[e.code] = false; });
+  win.addEventListener('blur', function () {
+    clearKeys();
+    digHeld = placeHeld = false;
+    tJumpHeld = tDownHeld = tDigHeld = tPlaceHeld = false;
+  });
+  doc.addEventListener('visibilitychange', function () {
+    if (doc.hidden) { clearKeys(); digHeld = placeHeld = false; }
+  });
+
+  /* ---------- 鼠标 + 触屏视角（画布上的指针） ---------- */
+  el.gl.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  el.gl.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse') {
+      if (touchMode) setTouchMode(false);
+      if (!started || guideOpen || helpOpen) return;
+      if (!locked) { lockPointer(); e.preventDefault(); return; }
+      if (e.button === 0) {
+        digHeld = true; digT = 0.26; tryDig(); e.preventDefault();
+      } else if (e.button === 2) {
+        placeHeld = true; placeT = 0.26; tryPlace(); e.preventDefault();
+      }
+      return;
+    }
+    if (!touchMode) setTouchMode(true);
+    if (!started || guideOpen || helpOpen) return;
+    if (lookId === null) { lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY; }
+    e.preventDefault();
+  });
+  el.gl.addEventListener('pointermove', function (e) {
+    if (e.pointerType === 'mouse') return;
+    if (e.pointerId !== lookId) return;
+    const dx = e.clientX - lookX, dy = e.clientY - lookY;
+    lookX = e.clientX; lookY = e.clientY;
+    if (!started || guideOpen || helpOpen) return;
+    player.yaw -= dx * TOUCH_SENS;
+    player.pitch -= dy * TOUCH_SENS;
+    clampPitch();
+  });
+  function endPointer(e) {
+    if (e.pointerType === 'mouse') {
+      if (e.button === 0) digHeld = false;
+      if (e.button === 2) placeHeld = false;
+    } else if (e.pointerId === lookId) {
+      lookId = null;
+    }
+  }
+  win.addEventListener('pointerup', endPointer);
+  win.addEventListener('pointercancel', endPointer);
+
+  doc.addEventListener('mousemove', function (e) {
+    if (!locked || !started || guideOpen || helpOpen) return;
+    player.yaw -= (e.movementX || 0) * MOUSE_SENS;
+    player.pitch -= (e.movementY || 0) * MOUSE_SENS;
+    clampPitch();
+  });
+
+  win.addEventListener('wheel', function (e) {
+    if (!started || !ready || guideOpen || helpOpen) return;
+    if (e.target && e.target.closest && e.target.closest('.panel-box')) return;
+    e.preventDefault();
+    const dir = e.deltaY > 0 ? 1 : -1;
+    selectHotbar(selected + dir);
+  }, { passive: false });
+
+  /* ---------- 摇杆 ---------- */
+  function joyUpdate(e) {
+    const r = el.joy.getBoundingClientRect();
+    let dx = e.clientX - (r.left + r.width / 2);
+    let dy = e.clientY - (r.top + r.height / 2);
+    const max = r.width * 0.32;
+    const len = Math.hypot(dx, dy);
+    if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+    joyX = dx / max; joyY = dy / max;
+    el.joyKnob.style.transform = 'translate(calc(-50% + ' + dx.toFixed(1) + 'px), calc(-50% + ' + dy.toFixed(1) + 'px))';
+  }
+  function joyEnd(e) {
+    if (e.pointerId !== joyId) return;
+    joyId = null; joyX = 0; joyY = 0;
+    el.joyKnob.style.transform = 'translate(-50%, -50%)';
+  }
+  el.joy.addEventListener('pointerdown', function (e) {
+    if (joyId !== null) return;
+    joyId = e.pointerId;
+    try { el.joy.setPointerCapture(e.pointerId); } catch (err) { }
+    joyUpdate(e);
+    e.preventDefault();
+  });
+  el.joy.addEventListener('pointermove', function (e) {
+    if (e.pointerId !== joyId) return;
+    joyUpdate(e);
+    e.preventDefault();
+  });
+  el.joy.addEventListener('pointerup', joyEnd);
+  el.joy.addEventListener('pointercancel', joyEnd);
+  el.joy.addEventListener('lostpointercapture', joyEnd);
+
+  /* ---------- 触屏按钮 ---------- */
+  function bindHold(btn, onDown, onUp) {
+    if (!btn) return;
+    btn.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      try { btn.setPointerCapture(e.pointerId); } catch (err) { }
+      btn.classList.add('down');
+      onDown();
+    });
+    const up = function () {
+      if (btn.classList.contains('down')) {
+        btn.classList.remove('down');
+        if (onUp) onUp();
+      }
+    };
+    btn.addEventListener('pointerup', up);
+    btn.addEventListener('pointercancel', up);
+    btn.addEventListener('lostpointercapture', up);
+    btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+  bindHold(el.tJump, function () { tJumpHeld = true; }, function () { tJumpHeld = false; });
+  bindHold(el.tDown, function () { tDownHeld = true; }, function () { tDownHeld = false; });
+  bindHold(el.tDig, function () { tDigHeld = true; digT = 0.26; tryDig(); }, function () { tDigHeld = false; });
+  bindHold(el.tPlace, function () { tPlaceHeld = true; placeT = 0.26; tryPlace(); }, function () { tPlaceHeld = false; });
+  bindClick(el.tFly, function () { toggleFly(); });
+
+  /* ---------- 触屏判定 ---------- */
+  const coarse = (win.matchMedia && win.matchMedia('(pointer: coarse)').matches);
+  if (('ontouchstart' in win) || (navigator.maxTouchPoints > 0 && coarse)) setTouchMode(true);
+
+  el.gl.addEventListener('webglcontextlost', function (e) {
+    e.preventDefault();
+    flashToast('画面信号中断了，刷新一下页面就能恢复', 4000);
+  }, false);
+
+  /* ---------- 调试钩子（仅在测试环境显式打开 __BS_DEBUG 时暴露） ---------- */
+  if (win.__BS_DEBUG) {
+    win.__bsDebug = {
+      player: player,
+      get world() { return world; },
+      get selected() { return selected; },
+      get aimHit() { return aimHit; },
+      get started() { return started; },
+      get ready() { return ready; },
+      get locked() { return locked; },
+      get touchMode() { return touchMode; },
+      get currentLandmarkId() { return currentLandmarkId; },
+      get guideOpen() { return guideOpen; },
+      get helpOpen() { return helpOpen; },
+      get fov() { return fovCur; },
+      stats: stats,
+      visited: visited,
+      dig: tryDig, place: tryPlace, selectHotbar: selectHotbar, travelTo: travelTo,
+      toggleFly: toggleFly, teleportTo: teleportTo, openGuide: openGuide, closeGuide: closeGuide,
+      openHelp: openHelp, closeHelp: closeHelp, startTour: startTour
+    };
+  }
+
+  /* ---------- 等首屏画出来后再搭建校园 ---------- */
+  setTimeout(init, 30);
+}
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined' && document.getElementById && window.__BS_NO_AUTOBOOT !== true) {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(bootBlockSchool, 0); });
+  else setTimeout(bootBlockSchool, 0);
+}
+
+</script>
+</body>
+</html>
