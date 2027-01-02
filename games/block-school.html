@@ -21,7 +21,9 @@
     .hidden { display: none !important; }
 
     #app { position: fixed; inset: 0; overflow: hidden; }
-    #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+    #gl, #soft { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+    /* 兼容画质（Canvas 2D）按低分辨率渲染再放大，保持复古像素感，不需要 WebGL */
+    #soft { image-rendering: crisp-edges; image-rendering: pixelated; background: #9ecbf2; }
 
     /* ================= HUD ================= */
     #hud { position: absolute; inset: 0; z-index: 10; pointer-events: none; color: #fff; }
@@ -312,6 +314,7 @@
 <body>
 <div id="app">
     <canvas id="gl"></canvas>
+    <canvas id="soft" class="hidden"></canvas>
 
     <!-- ===== 游玩 HUD ===== -->
     <div id="hud" class="hidden">
@@ -370,7 +373,7 @@
             <div class="start-sub">龙华外国语学校 · 观湖校区</div>
             <p class="start-desc">用一方方积木搭出来的校园：穿过梦想之门，看看源文化书卷、红廊、七色花苑、布衣书苑、竹石院、UU 运动空间，再登上观天下广场看国旗飘扬……逛累了还能随手<b>挖</b>方块、<b>放</b>方块，把校园改成你喜欢的样子。</p>
             <div class="start-feats">
-                <span>🚶 第一人称游览</span><span>⛏️ 挖方块</span><span>🧱 放方块</span><span>🚩 12 个打卡景点</span>
+                <span>🚶 第一人称游览</span><span>⛏️ 挖方块</span><span>🧱 放方块</span><span>🚩 12 个打卡景点</span><span>📱 手机 · 车机也能玩</span>
             </div>
             <div class="start-actions">
                 <button id="btnStart" class="btn-start" disabled>正在搭建校园…</button>
@@ -378,7 +381,7 @@
             </div>
             <div class="start-note">电脑：开始后鼠标控制视角，WASD 移动，左键挖、右键放<br>手机 / 平板：左下角摇杆移动，在画面上拖动转视角</div>
             <div class="start-progress">已打卡 <b id="visitedCount">0</b> / 12 个景点</div>
-            <div class="start-foot">依据学校实景与“新龙外二十四景”搭建的方块想象 · 纯手写 WebGL，离线也能玩</div>
+            <div class="start-foot">依据学校实景与“新龙外二十四景”搭建的方块想象 · 手写 3D 引擎（WebGL / Canvas 2D 双渲染）· 手机、平板与特斯拉车机自动用兼容画质，离线也能玩</div>
         </div>
     </div>
 
@@ -430,7 +433,7 @@
                     </ul>
                 </div>
             </div>
-            <div class="help-foot">小提示：走进七色花苑的水塘可以游泳；沿着教学楼西侧的室外楼梯走上去，就是挂满各国旗帜的观天下广场。</div>
+            <div class="help-foot">小提示：走进七色花苑的水塘可以游泳；沿着教学楼西侧的室外楼梯走上去，就是挂满各国旗帜的观天下广场。<br>画质说明：电脑默认用高清 WebGL；手机 / 平板和特斯拉车机等默认用轻量的 Canvas 2D 兼容渲染（不需要 WebGL），卡顿时会自动降低渲染清晰度保持流畅。也可以在网址后加 <b>?render=webgl</b> 或 <b>?render=soft</b> 手动指定。</div>
         </div>
     </div>
 
@@ -1918,6 +1921,64 @@ function cameraMatrices(eye, yaw, pitch, fovy, aspect, near, far) {
  *  - 字牌：Canvas 2D 实时绘制文字贴到 3D 牌面
  *  - 选中方块高亮线框
  * ============================================================ */
+/* ---------- 字牌：把文字画到 Canvas 2D 画布（WebGL 与软件渲染共用） ---------- */
+function bsRoundRectPath(g, x, y, w, h, r) {
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+function bsMakeSignCanvas(spec) {
+  const K = 72;
+  const w = Math.max(48, Math.round(spec.w * K)), h = Math.max(28, Math.round(spec.h * K));
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  const transparent = spec.bg === 'none';
+  if (!transparent) {
+    const r = Math.min(h * 0.18, 16);
+    g.fillStyle = spec.bg;
+    bsRoundRectPath(g, 0.5, 0.5, w - 1, h - 1, r);
+    g.fill();
+    if (spec.border && spec.border !== 'none') {
+      const lw = Math.max(2, h * 0.075);
+      g.strokeStyle = spec.border;
+      g.lineWidth = lw;
+      bsRoundRectPath(g, lw, lw, w - lw * 2, h - lw * 2, r * 0.78);
+      g.stroke();
+    }
+  }
+  let fs = h * (transparent ? 0.82 : 0.6);
+  const maxW = w * (transparent ? 0.92 : 0.84);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const setFont = () => {
+    g.font = '900 ' + fs.toFixed(1) + 'px "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif';
+  };
+  setFont();
+  let guard = 0;
+  while (g.measureText(spec.text).width > maxW && fs > 8 && guard++ < 120) { fs -= 1; setFont(); }
+  const cx = w / 2, cy = h / 2 + fs * 0.03;
+  if (transparent) {
+    g.lineWidth = Math.max(2, fs * 0.075);
+    g.lineJoin = 'round';
+    g.strokeStyle = 'rgba(0,0,0,0.32)';
+    g.strokeText(spec.text, cx, cy + 1);
+    g.fillStyle = spec.fg;
+    g.fillText(spec.text, cx, cy);
+  } else {
+    g.fillStyle = 'rgba(0,0,0,0.3)';
+    g.fillText(spec.text, cx + 1, cy + Math.max(1, fs * 0.05));
+    g.fillStyle = spec.fg;
+    g.fillText(spec.text, cx, cy);
+  }
+  return cv;
+}
+
 function createRenderer(canvas, world) {
   const glOpts = { antialias: true, alpha: false, depth: true, stencil: false, powerPreference: 'high-performance' };
   let gl = null;
@@ -2126,66 +2187,10 @@ function createRenderer(canvas, world) {
   }
   const atlasTex = makeTexture(atlasData, ATLAS_SIZE, ATLAS_SIZE, false);
 
-  /* ---------- 字牌（Canvas 2D 绘制） ---------- */
-  function roundRectPath(g, x, y, w, h, r) {
-    r = Math.max(0, Math.min(r, w / 2, h / 2));
-    g.beginPath();
-    g.moveTo(x + r, y);
-    g.arcTo(x + w, y, x + w, y + h, r);
-    g.arcTo(x + w, y + h, x, y + h, r);
-    g.arcTo(x, y + h, x, y, r);
-    g.arcTo(x, y, x + w, y, r);
-    g.closePath();
-  }
-  function makeSignCanvas(spec) {
-    const K = 72;
-    const w = Math.max(48, Math.round(spec.w * K)), h = Math.max(28, Math.round(spec.h * K));
-    const cv = document.createElement('canvas');
-    cv.width = w; cv.height = h;
-    const g = cv.getContext('2d');
-    const transparent = spec.bg === 'none';
-    if (!transparent) {
-      const r = Math.min(h * 0.18, 16);
-      g.fillStyle = spec.bg;
-      roundRectPath(g, 0.5, 0.5, w - 1, h - 1, r);
-      g.fill();
-      if (spec.border && spec.border !== 'none') {
-        const lw = Math.max(2, h * 0.075);
-        g.strokeStyle = spec.border;
-        g.lineWidth = lw;
-        roundRectPath(g, lw, lw, w - lw * 2, h - lw * 2, r * 0.78);
-        g.stroke();
-      }
-    }
-    let fs = h * (transparent ? 0.82 : 0.6);
-    const maxW = w * (transparent ? 0.92 : 0.84);
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    const setFont = () => {
-      g.font = '900 ' + fs.toFixed(1) + 'px "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif';
-    };
-    setFont();
-    let guard = 0;
-    while (g.measureText(spec.text).width > maxW && fs > 8 && guard++ < 120) { fs -= 1; setFont(); }
-    const cx = w / 2, cy = h / 2 + fs * 0.03;
-    if (transparent) {
-      g.lineWidth = Math.max(2, fs * 0.075);
-      g.lineJoin = 'round';
-      g.strokeStyle = 'rgba(0,0,0,0.32)';
-      g.strokeText(spec.text, cx, cy + 1);
-      g.fillStyle = spec.fg;
-      g.fillText(spec.text, cx, cy);
-    } else {
-      g.fillStyle = 'rgba(0,0,0,0.3)';
-      g.fillText(spec.text, cx + 1, cy + Math.max(1, fs * 0.05));
-      g.fillStyle = spec.fg;
-      g.fillText(spec.text, cx, cy);
-    }
-    return cv;
-  }
+  /* ---------- 字牌贴图 ---------- */
   const signs = [];
   for (const spec of SIGN_SPECS) {
-    const cv = makeSignCanvas(spec);
+    const cv = bsMakeSignCanvas(spec);
     const halfW = spec.w / 2, halfH = spec.h / 2;
     const x0 = spec.x - halfW, x1 = spec.x + halfW, y0 = spec.y - halfH, y1 = spec.y + halfH, z = spec.z;
     const geo = {
@@ -2384,6 +2389,540 @@ function createRenderer(canvas, world) {
   return { ok: true, gl, render, blockChanged };
 }
 
+/* ================= softrender.js ================= */
+/* ============================================================
+ *  方块校园 · 纯 Canvas 2D 兼容渲染层（不需要 WebGL）
+ *  - 逐像素体素光线步进（DDA）：直接读 world 体素数组
+ *  - 贴图 / 面明暗 / 距离雾 / 半透明水面 / 水下染色 / 天空太阳
+ *  - 字牌：Canvas 2D 画好文字后按射线取色叠加
+ *  - 选中方块高亮线框；内部像素预算按每帧耗时自动增减
+ *  - 手机 / 平板 / 特斯拉车机等默认走这一路；WebGL 不可用时也会自动回退
+ * ============================================================ */
+
+const SOFT_FACE_SHADE = [0.82, 0.8, 1.0, 0.55, 0.9, 0.7];
+const SOFT_SKY_ZENITH = [0.30, 0.55, 0.90];
+const SOFT_SKY_HORIZON = [0.80, 0.92, 0.99];
+const SOFT_FOG_AIR = [0.855, 0.93, 0.985];
+const SOFT_FOG_WATER = [0.12, 0.40, 0.66];
+const SOFT_TINT_WATER = [0.10, 0.36, 0.62];
+const SOFT_MAX_DIST = 66;
+const SOFT_FOG_NEAR = 26;
+const SOFT_FOG_FAR = 62;
+const SOFT_SUN = (function () {
+  const v = [0.42, 0.58, 0.40], l = Math.hypot(v[0], v[1], v[2]);
+  return [v[0] / l, v[1] / l, v[2] / l];
+})();
+
+/* 每帧要用到的方块属性 / 贴图偏移表（只建一次） */
+function softTables() {
+  if (softTables._c) return softTables._c;
+  const water = new Uint8Array(64), cross = new Uint8Array(64), emissive = new Uint8Array(64);
+  const tileBase = new Int32Array(64 * 6);
+  for (let id = 1; id < BLOCKS.length; id++) {
+    const d = BLOCKS[id];
+    if (!d) continue;
+    water[id] = d.water ? 1 : 0;
+    cross[id] = d.cross ? 1 : 0;
+    emissive[id] = d.emissive ? 1 : 0;
+    for (let f = 0; f < 6; f++) {
+      const t = d.tiles[f];
+      tileBase[id * 6 + f] = Math.floor(t / ATLAS_COLS) * TILE_PX * ATLAS_SIZE + (t % ATLAS_COLS) * TILE_PX;
+    }
+  }
+  softTables._c = { water, cross, emissive, tileBase };
+  return softTables._c;
+}
+
+/* ============================================================
+ *  带边界哨兵的世界副本：外圈填 255，射线步进时不用逐格判断越界，
+ *  坐标仍用世界坐标（0..W-1），下标自增即可（世界改动时同步一格）
+ * ============================================================ */
+function softMakePadded(world) {
+  const W = WORLD.W, H = WORLD.H, D = WORLD.D;
+  const PW = W + 2, PH = H + 2, PD = D + 2;
+  const data = new Uint8Array(PW * PH * PD);
+  data.fill(255);
+  for (let y = 0; y < H; y++) {
+    for (let z = 0; z < D; z++) {
+      const src = (y * D + z) * W;
+      const dst = ((y + 1) * PD + (z + 1)) * PW + 1;
+      data.set(world.subarray(src, src + W), dst);
+    }
+  }
+  let topY = 0;
+  for (let y = H - 1; y >= 0 && topY === 0; y--) {
+    let any = 0;
+    for (let i = y * D * W, e = i + D * W; i < e; i++) { if (world[i]) { any = 1; break; } }
+    if (any) topY = y;
+  }
+  return { data: data, PW: PW, PH: PH, PD: PD, W: W, H: H, D: D, topY: topY };
+}
+function softSyncPadded(pad, world, x, y, z) {
+  pad.data[((y + 1) * pad.PD + (z + 1)) * pad.PW + (x + 1)] = world[(y * pad.D + z) * pad.W + x];
+}
+
+/* ============================================================
+ *  逐像素渲染核心
+ *  pad: softMakePadded 生成的带边界哨兵世界；cam: {eye:[x,y,z], yaw, pitch, fov(弧度)}
+ *  out: w*h*4 的 RGBA 字节数组
+ *  opts: { underwater, signs }
+ *  signs: [{x0,x1,y0,y1,z,w,h,cw,ch,data}]（可选，朝南的竖直字牌）
+ * ============================================================ */
+function softRenderPixels(pad, cam, w, h, out, opts) {
+  opts = opts || {};
+  const T = softTables();
+  const W = pad.W, D = pad.D, H = pad.H, PW = pad.PW, PD = pad.PD, topY = pad.topY;
+  const wd = pad.data, at = atlasData;
+  const wat = T.water, cro = T.cross, emi = T.emissive, TB = T.tileBase;
+
+  const ox0 = cam.eye[0], oy0 = cam.eye[1], oz0 = cam.eye[2];
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
+  const fwdX = -sy * cp, fwdY = sp, fwdZ = -cy * cp;
+  const upX = sy * sp, upY = cp, upZ = cy * sp;
+  const rightX = cy, rightZ = -sy;
+  const tanH = Math.tan(cam.fov / 2);
+  const tanA = tanH * (w / h);
+
+  // 每列的水平偏移（right * ndcX * tanA），每行再加 up 偏移
+  const colX = new Float32Array(w), colZ = new Float32Array(w);
+  for (let x = 0; x < w; x++) {
+    const k = ((x + 0.5) / w * 2 - 1) * tanA;
+    colX[x] = rightX * k;
+    colZ[x] = rightZ * k;
+  }
+
+  const underwater = !!opts.underwater;
+  const fogR = underwater ? SOFT_FOG_WATER[0] : SOFT_FOG_AIR[0];
+  const fogG = underwater ? SOFT_FOG_WATER[1] : SOFT_FOG_AIR[1];
+  const fogB = underwater ? SOFT_FOG_WATER[2] : SOFT_FOG_AIR[2];
+  const fogNear = underwater ? 1.2 : SOFT_FOG_NEAR;
+  const fogFar = underwater ? 26 : SOFT_FOG_FAR;
+  const invFog = 1 / (fogFar - fogNear);
+  const tintK = underwater ? 0.3 : 0;
+  const maxDist = SOFT_MAX_DIST;
+
+  // 相机所在格是水的话，一开始就当作“在水里”，避免把内部水界面也画出来
+  let startWater = 0;
+  {
+    const sx = Math.floor(ox0), syy = Math.floor(oy0), sz = Math.floor(oz0);
+    if (sx >= 0 && sx < W && syy >= 0 && syy < H && sz >= 0 && sz < D) {
+      startWater = wat[wd[((syy + 1) * PD + (sz + 1)) * PW + (sx + 1)]];
+    }
+  }
+
+  // 只保留在相机前方南侧、距离合理的字牌
+  let visSigns = null;
+  if (opts.signs && opts.signs.length) {
+    visSigns = [];
+    for (let i = 0; i < opts.signs.length; i++) {
+      const s = opts.signs[i];
+      if (oz0 > s.z + 0.05 && oz0 - s.z < maxDist) visSigns.push(s);
+    }
+    if (!visSigns.length) visSigns = null;
+  }
+
+  const sunX = SOFT_SUN[0], sunY = SOFT_SUN[1], sunZ = SOFT_SUN[2];
+  const zenR = SOFT_SKY_ZENITH[0], zenG = SOFT_SKY_ZENITH[1], zenB = SOFT_SKY_ZENITH[2];
+  const horR = SOFT_SKY_HORIZON[0], horG = SOFT_SKY_HORIZON[1], horB = SOFT_SKY_HORIZON[2];
+  const tintR = SOFT_TINT_WATER[0], tintG = SOFT_TINT_WATER[1], tintB = SOFT_TINT_WATER[2];
+  const FSH = SOFT_FACE_SHADE;
+
+  const oxi = Math.floor(ox0), oyi = Math.floor(oy0), ozi = Math.floor(oz0);
+  const startIdx = ((oyi + 1) * PD + (ozi + 1)) * PW + (oxi + 1);
+  let ptr = 0;
+
+  for (let py = 0; py < h; py++) {
+    const ndcY = (1 - 2 * (py + 0.5) / h) * tanH;
+    const bx = fwdX + upX * ndcY, by = fwdY + upY * ndcY, bz = fwdZ + upZ * ndcY;
+
+    for (let px = 0; px < w; px++, ptr += 4) {
+      let dx = bx + colX[px], dy = by, dz = bz + colZ[px];
+      const il = 1 / Math.sqrt(dx * dx + dy * dy + dz * dz);
+      dx *= il; dy *= il; dz *= il;
+
+      /* ---------- DDA 起点（带哨兵边界，不需要逐格判越界） ---------- */
+      let ix = oxi, iy = oyi, iz = ozi, idx = startIdx;
+      const stepX = dx > 0 ? 1 : -1;
+      const stepY = dy > 0 ? 1 : -1;
+      const stepZ = dz > 0 ? 1 : -1;
+      const faceX = stepX > 0 ? 1 : 0, faceY = stepY > 0 ? 3 : 2, faceZ = stepZ > 0 ? 5 : 4;
+      const tdx = dx !== 0 ? Math.abs(1 / dx) : 1e30;
+      const tdy = dy !== 0 ? Math.abs(1 / dy) : 1e30;
+      const tdz = dz !== 0 ? Math.abs(1 / dz) : 1e30;
+      let tmx = dx > 0 ? (ix + 1 - ox0) / dx : (dx < 0 ? (ox0 - ix) / -dx : 1e30);
+      let tmy = dy > 0 ? (iy + 1 - oy0) / dy : (dy < 0 ? (oy0 - iy) / -dy : 1e30);
+      let tmz = dz > 0 ? (iz + 1 - oz0) / dz : (dz < 0 ? (oz0 - iz) / -dz : 1e30);
+      const stepIdxX = stepX, stepIdxY = stepY * PD * PW, stepIdxZ = stepZ * PW;
+
+      let t = 0, face = 0;
+      let inWater = startWater === 1;
+      let ar = 0, ag = 0, ab = 0, rem = 1;
+      let depthLimit = maxDist;
+      let steps = 0;
+
+      while (steps++ < 200) {
+        if (tmx < tmy) {
+          if (tmx < tmz) { ix += stepX; idx += stepIdxX; t = tmx; tmx += tdx; face = faceX; }
+          else { iz += stepZ; idx += stepIdxZ; t = tmz; tmz += tdz; face = faceZ; }
+        } else {
+          if (tmy < tmz) { iy += stepY; idx += stepIdxY; t = tmy; tmy += tdy; face = faceY; }
+          else { iz += stepZ; idx += stepIdxZ; t = tmz; tmz += tdz; face = faceZ; }
+        }
+        if (t >= maxDist) break;
+        if (dy >= 0 && iy > topY) break;         // 已经高过所有方块还继续往上：前面只剩天空
+        const id = wd[idx];
+        if (id === 0) { inWater = false; continue; }
+        if (id === 255) break;                   // 世界边界哨兵
+
+        /* ---------- 水：半透明叠加后继续走 ---------- */
+        if (wat[id]) {
+          if (inWater) continue;
+          inWater = true;
+          const hx = ox0 + dx * t, hy = oy0 + dy * t, hz = oz0 + dz * t;
+          const lx = hx - ix, ly = hy - iy, lz = hz - iz;
+          let u, v;
+          if (face === 0) { u = 1 - lz; v = 1 - ly; }
+          else if (face === 1) { u = lz; v = 1 - ly; }
+          else if (face === 2) { u = lx; v = lz; }
+          else if (face === 3) { u = lx; v = lz; }
+          else if (face === 4) { u = lx; v = 1 - ly; }
+          else { u = 1 - lx; v = 1 - ly; }
+          let tx = (u * TILE_PX) | 0, ty = (v * TILE_PX) | 0;
+          if (tx < 0) tx = 0; else if (tx > 15) tx = 15;
+          if (ty < 0) ty = 0; else if (ty > 15) ty = 15;
+          const ai = (TB[id * 6 + face] + ty * ATLAS_SIZE + tx) << 2;
+          const alpha = at[ai + 3] / 255;
+          if (alpha < 0.02) continue;
+          const sh = FSH[face];
+          let cr = at[ai] * (sh / 255), cg = at[ai + 1] * (sh / 255), cb = at[ai + 2] * (sh / 255);
+          let ff = (t - fogNear) * invFog;
+          if (ff > 0) {
+            if (ff > 1) ff = 1;
+            ff = ff * ff * (3 - 2 * ff);
+            cr += (fogR - cr) * ff; cg += (fogG - cg) * ff; cb += (fogB - cb) * ff;
+          }
+          if (tintK) { cr += (tintR - cr) * tintK; cg += (tintG - cg) * tintK; cb += (tintB - cb) * tintK; }
+          const wgt = rem * alpha;
+          ar += wgt * cr; ag += wgt * cg; ab += wgt * cb;
+          rem *= 1 - alpha;
+          if (rem < 0.035) { rem = 0; depthLimit = t; break; }
+          continue;
+        }
+
+        /* ---------- 十字花草：两张对角竖面求交 ---------- */
+        if (cro[id]) {
+          let bestT = -1, bu = 0, bv = 0;
+          const den1 = dx - dz;
+          if (den1 !== 0) {
+            const tt = ((ix - iz) - (ox0 - oz0)) / den1;
+            if (tt > 0.05 && tt < maxDist) {
+              const hx = ox0 + dx * tt - ix, hy = oy0 + dy * tt - iy, hz = oz0 + dz * tt - iz;
+              if (hx >= 0.15 && hx <= 0.85 && hz >= 0.15 && hz <= 0.85 && hy >= 0 && hy <= 0.92) {
+                bestT = tt; bu = (hx - 0.15) / 0.7; bv = (0.92 - hy) / 0.92;
+              }
+            }
+          }
+          const den2 = dx + dz;
+          if (den2 !== 0) {
+            const tt = ((ix + iz + 1) - (ox0 + oz0)) / den2;
+            if (tt > 0.05 && tt < maxDist && (bestT < 0 || tt < bestT)) {
+              const hx = ox0 + dx * tt - ix, hy = oy0 + dy * tt - iy, hz = oz0 + dz * tt - iz;
+              if (hx >= 0.15 && hx <= 0.85 && hz >= 0.15 && hz <= 0.85 && hy >= 0 && hy <= 0.92) {
+                bestT = tt; bu = (0.85 - hx) / 0.7; bv = (0.92 - hy) / 0.92;
+              }
+            }
+          }
+          if (bestT < 0) continue;
+          let tx = (bu * TILE_PX) | 0, ty = (bv * TILE_PX) | 0;
+          if (tx < 0) tx = 0; else if (tx > 15) tx = 15;
+          if (ty < 0) ty = 0; else if (ty > 15) ty = 15;
+          const ai = (TB[id * 6] + ty * ATLAS_SIZE + tx) << 2;
+          if (at[ai + 3] < 96) continue;
+          const sh = 0.93 / 255;
+          let cr = at[ai] * sh, cg = at[ai + 1] * sh, cb = at[ai + 2] * sh;
+          let ff = (bestT - fogNear) * invFog;
+          if (ff > 0) {
+            if (ff > 1) ff = 1;
+            ff = ff * ff * (3 - 2 * ff);
+            cr += (fogR - cr) * ff; cg += (fogG - cg) * ff; cb += (fogB - cb) * ff;
+          }
+          if (tintK) { cr += (tintR - cr) * tintK; cg += (tintG - cg) * tintK; cb += (tintB - cb) * tintK; }
+          ar += rem * cr; ag += rem * cg; ab += rem * cb;
+          rem = 0; depthLimit = bestT;
+          break;
+        }
+
+        /* ---------- 不透明方块 / 树叶（镂空贴图透明处继续穿过去） ---------- */
+        const hx = ox0 + dx * t, hy = oy0 + dy * t, hz = oz0 + dz * t;
+        const lx = hx - ix, ly = hy - iy, lz = hz - iz;
+        let u, v;
+        if (face === 0) { u = 1 - lz; v = 1 - ly; }
+        else if (face === 1) { u = lz; v = 1 - ly; }
+        else if (face === 2) { u = lx; v = lz; }
+        else if (face === 3) { u = lx; v = lz; }
+        else if (face === 4) { u = lx; v = 1 - ly; }
+        else { u = 1 - lx; v = 1 - ly; }
+        let tx = (u * TILE_PX) | 0, ty = (v * TILE_PX) | 0;
+        if (tx < 0) tx = 0; else if (tx > 15) tx = 15;
+        if (ty < 0) ty = 0; else if (ty > 15) ty = 15;
+        const ai = (TB[id * 6 + face] + ty * ATLAS_SIZE + tx) << 2;
+        if (at[ai + 3] < 96) continue;
+        const sh = (emi[id] ? 1 : FSH[face]) / 255;
+        let cr = at[ai] * sh, cg = at[ai + 1] * sh, cb = at[ai + 2] * sh;
+        let ff = (t - fogNear) * invFog;
+        if (ff > 0) {
+          if (ff > 1) ff = 1;
+          ff = ff * ff * (3 - 2 * ff);
+          cr += (fogR - cr) * ff; cg += (fogG - cg) * ff; cb += (fogB - cb) * ff;
+        }
+        if (tintK) { cr += (tintR - cr) * tintK; cg += (tintG - cg) * tintK; cb += (tintB - cb) * tintK; }
+        ar += rem * cr; ag += rem * cg; ab += rem * cb;
+        rem = 0; depthLimit = t;
+        break;
+      }
+
+      /* ---------- 没打到方块：天空 / 雾 ---------- */
+      let fr = ar, fg = ag, fb = ab;
+      if (rem > 0) {
+        let bgr, bgg, bgb;
+        if (underwater) {
+          bgr = 0.105 + (dy > 0 ? dy * 0.10 : 0);
+          bgg = 0.365 + (dy > 0 ? dy * 0.16 : 0);
+          bgb = 0.630 + (dy > 0 ? dy * 0.12 : 0);
+        } else if (dy > 0.02) {
+          const hh = dy > 1 ? 1 : dy;
+          const g = Math.sqrt(hh);
+          bgr = horR + (zenR - horR) * g;
+          bgg = horG + (zenG - horG) * g;
+          bgb = horB + (zenB - horB) * g;
+          const sd = dx * sunX + dy * sunY + dz * sunZ;
+          if (sd > 0) {
+            const s2 = sd * sd, s4 = s2 * s2, s8 = s4 * s4;
+            let glow = s8 * 0.12;
+            if (sd > 0.9) glow += Math.pow(sd, 180) * 0.85;
+            bgr += glow; bgg += glow * 0.93; bgb += glow * 0.78;
+          }
+        } else {
+          bgr = fogR; bgg = fogG; bgb = fogB;
+        }
+        fr += rem * bgr; fg += rem * bgg; fb += rem * bgb;
+      }
+
+      /* ---------- 字牌：贴在墙前，取色叠加 ---------- */
+      if (visSigns && dz < -1e-4) {
+        let sBest = null, sT = 0, sTx = 0, sTy = 0;
+        for (let si = 0; si < visSigns.length; si++) {
+          const s = visSigns[si];
+          const tt = (s.z - oz0) / dz;
+          if (tt <= 0.05 || tt >= depthLimit) continue;
+          if (sBest && tt >= sT) continue;
+          const hx = ox0 + dx * tt, hy = oy0 + dy * tt;
+          if (hx < s.x0 || hx > s.x1 || hy < s.y0 || hy > s.y1) continue;
+          let tx = ((hx - s.x0) / s.w * s.cw) | 0;
+          let ty = ((s.y1 - hy) / s.h * s.ch) | 0;
+          if (tx < 0) tx = 0; else if (tx >= s.cw) tx = s.cw - 1;
+          if (ty < 0) ty = 0; else if (ty >= s.ch) ty = s.ch - 1;
+          sBest = s; sT = tt; sTx = tx; sTy = ty;
+        }
+        if (sBest) {
+          const sai = (sTy * sBest.cw + sTx) << 2;
+          const sa = sBest.data[sai + 3] / 255;
+          if (sa > 0.03) {
+            let sr = sBest.data[sai] / 255, sg = sBest.data[sai + 1] / 255, sb = sBest.data[sai + 2] / 255;
+            let ff = (sT - fogNear) * invFog;
+            if (ff > 0) {
+              if (ff > 1) ff = 1;
+              ff = ff * ff * (3 - 2 * ff);
+              sr += (fogR - sr) * ff; sg += (fogG - sg) * ff; sb += (fogB - sb) * ff;
+            }
+            if (tintK) { sr += (tintR - sr) * tintK; sg += (tintG - sg) * tintK; sb += (tintB - sb) * tintK; }
+            fr = sr * sa + fr * (1 - sa);
+            fg = sg * sa + fg * (1 - sa);
+            fb = sb * sa + fb * (1 - sa);
+          }
+        }
+      }
+
+      out[ptr] = fr <= 0 ? 0 : (fr >= 1 ? 255 : (fr * 255) | 0);
+      out[ptr + 1] = fg <= 0 ? 0 : (fg >= 1 ? 255 : (fg * 255) | 0);
+      out[ptr + 2] = fb <= 0 ? 0 : (fb >= 1 ? 255 : (fb * 255) | 0);
+      out[ptr + 3] = 255;
+    }
+  }
+}
+
+/* ============================================================
+ *  选中方块高亮线框（画在 putImageData 之后）
+ * ============================================================ */
+function softDrawHighlight(ctx, st, w, h) {
+  const hl = st.highlight;
+  if (!hl) return;
+  const e = 0.004;
+  const ex = st.eye[0], ey = st.eye[1], ez = st.eye[2];
+  const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
+  const sy = Math.sin(st.yaw), cy = Math.cos(st.yaw);
+  const fx = -sy * cp, fy = sp, fz = -cy * cp;
+  const rx = cy, ry = 0, rz = -sy;
+  const ux = sy * sp, uy = cp, uz = cy * sp;
+  const tanH = Math.tan(st.fov / 2), tanA = tanH * w / h;
+  const pts = [];
+  for (let i = 0; i < 8; i++) {
+    const qx = hl.x + ((i & 1) ? 1 + e : -e) - ex;
+    const qy = hl.y + ((i & 2) ? 1 + e : -e) - ey;
+    const qz = hl.z + ((i & 4) ? 1 + e : -e) - ez;
+    const vz = qx * fx + qy * fy + qz * fz;
+    if (vz <= 0.06) { pts.push(null); continue; }
+    const vx = qx * rx + qy * ry + qz * rz;
+    const vy = qx * ux + qy * uy + qz * uz;
+    pts.push([(vx / (vz * tanA) * 0.5 + 0.5) * w, (0.5 - vy / (vz * tanH) * 0.5) * h]);
+  }
+  const edges = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+  ctx.save();
+  ctx.strokeStyle = 'rgba(16,20,26,0.9)';
+  ctx.lineWidth = Math.max(1, Math.round(h / 260));
+  ctx.beginPath();
+  for (let i = 0; i < edges.length; i++) {
+    const a = pts[edges[i][0]], b = pts[edges[i][1]];
+    if (!a || !b) continue;
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+/* ============================================================
+ *  软件渲染器（Canvas 2D）
+ * ============================================================ */
+function createSoftRenderer(canvas, world) {
+  let ctx = null;
+  try {
+    ctx = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d');
+  } catch (e) { ctx = null; }
+  if (!ctx) return { ok: false, error: '当前浏览器连 Canvas 2D 也不支持' };
+
+  const pad = softMakePadded(world);
+
+  const signs = (function () {
+    const list = [];
+    if (typeof SIGN_SPECS === 'undefined' || typeof bsMakeSignCanvas !== 'function') return list;
+    for (let i = 0; i < SIGN_SPECS.length; i++) {
+      const spec = SIGN_SPECS[i];
+      try {
+        const cv = bsMakeSignCanvas(spec);
+        const g = cv.getContext('2d');
+        const im = g.getImageData(0, 0, cv.width, cv.height);
+        if (!im || !im.data || !im.data.length) continue;
+        list.push({
+          x0: spec.x - spec.w / 2, x1: spec.x + spec.w / 2,
+          y0: spec.y - spec.h / 2, y1: spec.y + spec.h / 2,
+          z: spec.z, w: spec.w, h: spec.h,
+          cw: cv.width, ch: cv.height, data: im.data
+        });
+      } catch (e) { /* 取不到像素就跳过字牌，不影响游览 */ }
+    }
+    return list;
+  })();
+
+  const QMIN = 18000, QMAX = 300000;
+  let budget = 56000;      // 单帧目标像素数（按耗时自动增减）
+  let rw = 0, rh = 0, img = null, out = null;
+  let ema = 16, frames = 0;
+
+  function now() {
+    return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  }
+
+  function layout(cssW, cssH) {
+    let aspect = cssW / Math.max(1, cssH);
+    if (!(aspect > 0)) aspect = 16 / 9;
+    aspect = Math.max(0.42, Math.min(3.4, aspect));
+    let hh = Math.round(Math.sqrt(budget / aspect));
+    hh = Math.max(88, Math.min(720, hh, Math.round(cssH * 2)));
+    let ww = Math.round(hh * aspect);
+    ww = Math.max(120, Math.min(1280, ww, Math.round(cssW * 2)));
+    if (ww === rw && hh === rh && img) return;
+    rw = ww; rh = hh;
+    canvas.width = ww; canvas.height = hh;
+    img = ctx.createImageData(ww, hh);
+    out = img.data;
+  }
+
+  function render(st) {
+    const cw = canvas.clientWidth || (typeof window !== 'undefined' && window.innerWidth) || 960;
+    const ch = canvas.clientHeight || (typeof window !== 'undefined' && window.innerHeight) || 600;
+    layout(cw, ch);
+    const t0 = now();
+    softRenderPixels(pad, { eye: st.eye, yaw: st.yaw, pitch: st.pitch, fov: st.fov }, rw, rh, out, {
+      underwater: !!st.underwater, signs: signs
+    });
+    ctx.putImageData(img, 0, 0);
+    if (st.highlight) softDrawHighlight(ctx, st, rw, rh);
+    const cost = now() - t0;
+
+    // 自适应像素预算：太慢就降清晰度，很快就把清晰度升回来
+    ema = ema * 0.82 + cost * 0.18;
+    frames++;
+    if (frames >= 6) {
+      frames = 0;
+      let next = budget;
+      if (ema > 19) next = budget * Math.max(0.55, 14 / ema);
+      else if (ema < 9.5) next = budget * Math.min(1.25, 11.5 / Math.max(3, ema));
+      next = Math.max(QMIN, Math.min(QMAX, Math.round(next / 2000) * 2000));
+      if (Math.abs(next - budget) > budget * 0.07) budget = next;
+    }
+  }
+
+  return {
+    ok: true,
+    mode: 'soft',
+    signs: signs.length,
+    render: render,
+    blockChanged: function (x, y, z) { /* 直接读体素数组；同步那一格到填充副本即可 */ softSyncPadded(pad, world, x, y, z); },
+    getInfo: function () { return { w: rw, h: rh, budget: budget, ema: ema, signs: signs.length }; }
+  };
+}
+
+/* ============================================================
+ *  渲染模式选择
+ *  - 网址后加 ?render=soft 强制兼容渲染，?render=webgl 强制高清渲染
+ *  - 手机 / 平板（触摸为主）与特斯拉车机默认走兼容渲染
+ *  - 桌面默认 WebGL，WebGL 不可用时自动回退到兼容渲染
+ * ============================================================ */
+function bsPickRenderMode(win, nav) {
+  let q = '';
+  try { q = (win && win.location && win.location.search) ? String(win.location.search) : ''; } catch (e) { q = ''; }
+  if (/[?&]render=soft(?:&|$)/.test(q)) return 'soft';
+  if (/[?&]render=webgl(?:&|$)/.test(q)) return 'webgl';
+  let ua = '';
+  try { ua = String((nav && nav.userAgent) || ''); } catch (e) { ua = ''; }
+  if (/Tesla|QtCarBrowser/i.test(ua)) return 'soft';
+  let coarse = false;
+  try { coarse = !!(win && win.matchMedia && win.matchMedia('(pointer: coarse)').matches); } catch (e) { coarse = false; }
+  const touchPoints = (nav && nav.maxTouchPoints) || 0;
+  if (coarse) return 'soft';
+  if (touchPoints > 0 && /Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return 'soft';
+  if (!win || !win.matchMedia) { if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return 'soft'; }
+  return 'auto';
+}
+
+/* mode: 'soft' 直接用软件渲染；'webgl' / 'auto' 先试 WebGL，失败则回退软件渲染 */
+function createGameRenderer(glCanvas, softCanvas, world, mode) {
+  if (mode !== 'soft') {
+    let r = null;
+    try { r = createRenderer(glCanvas, world); } catch (e) { r = { ok: false, error: (e && e.message) ? e.message : String(e) }; }
+    if (r && r.ok) return r;
+    let s = null;
+    try { s = createSoftRenderer(softCanvas, world); } catch (e2) { s = { ok: false, error: (e2 && e2.message) ? e2.message : String(e2) }; }
+    if (s && s.ok) { s.fallbackFrom = (r && r.error) || 'WebGL 不可用'; return s; }
+    return { ok: false, error: (r && r.error) || (s && s.error) || '渲染器初始化失败' };
+  }
+  let s = null;
+  try { s = createSoftRenderer(softCanvas, world); } catch (e3) { s = { ok: false, error: (e3 && e3.message) ? e3.message : String(e3) }; }
+  return s || { ok: false, error: '渲染器初始化失败' };
+}
+
 /* ================= ui.js ================= */
 /* ============================================================
  *  方块校园 · 页面交互与玩法
@@ -2458,7 +2997,7 @@ function bootBlockSchool() {
     'hotLabel', 'hotbar', 'hintBar', 'toast', 'lockTip', 'touchUI', 'joy', 'joyKnob',
     'tFly', 'tDown', 'tJump', 'tDig', 'tPlace', 'startScreen', 'btnStart', 'btnStartGuide',
     'visitedCount', 'guidePanel', 'guideStat', 'btnGuideClose', 'guideList',
-    'helpPanel', 'btnHelpClose', 'fatal', 'fatalText', 'gl'
+    'helpPanel', 'btnHelpClose', 'fatal', 'fatalText', 'gl', 'soft'
   ].forEach(function (id) { el[id] = $(id); });
 
   const raf = win.requestAnimationFrame ? win.requestAnimationFrame.bind(win) : function (cb) { return setTimeout(function () { cb(nowMs()); }, 16); };
@@ -2476,6 +3015,7 @@ function bootBlockSchool() {
   let started = false;
   let world = null;
   let renderer = null;
+  let view = null;               // 当前真正显示画面的画布（gl 或 soft）
   const startSpot = LANDMARKS[0].spot;
   const player = createPlayer(startSpot.x, startSpot.y, startSpot.z, startSpot.yaw, startSpot.pitch);
   let aimHit = null;
@@ -2577,15 +3117,17 @@ function bootBlockSchool() {
     return [player.x, player.y + PLAYER.eye + bob, player.z];
   }
   function baseFov() { return touchMode ? 74 : 70; }
+  function viewEl() { return view || el.gl; }
 
   /* ============================================================
    *  鼠标锁定（电脑端转视角）
    * ============================================================ */
   function lockPointer() {
     if (touchMode || !started || guideOpen || helpOpen) return;
-    if (!el.gl.requestPointerLock) { scheduleLockTip(); return; }
+    const v = viewEl();
+    if (!v.requestPointerLock) { scheduleLockTip(); return; }
     try {
-      const pr = el.gl.requestPointerLock();
+      const pr = v.requestPointerLock();
       if (pr && pr.catch) pr.catch(function () { });
     } catch (e) { }
     scheduleLockTip();
@@ -2599,7 +3141,7 @@ function bootBlockSchool() {
     el.lockTip.classList.toggle('hidden', !show);
   }
   doc.addEventListener('pointerlockchange', function () {
-    locked = (doc.pointerLockElement === el.gl);
+    locked = (doc.pointerLockElement === viewEl());
     if (!locked) { digHeld = false; placeHeld = false; }
     updateLockTip();
   });
@@ -2618,7 +3160,7 @@ function bootBlockSchool() {
     if (!v) {
       joyId = null; joyX = 0; joyY = 0; lookId = null;
       el.joyKnob.style.transform = 'translate(-50%, -50%)';
-      locked = (doc.pointerLockElement === el.gl);
+      locked = (doc.pointerLockElement === viewEl());
     }
     if (started) el.touchUI.classList.toggle('hidden', !v);
     updateLockTip();
@@ -2984,7 +3526,7 @@ function bootBlockSchool() {
     el.startScreen.classList.add('hidden');
     el.hud.classList.add('hidden');
     el.touchUI.classList.add('hidden');
-    el.fatalText.innerHTML = '😢 3D 校园没能启动<br><span style="font-size:12.5px;opacity:.8">' + String(msg || '') + '</span><br><br>请换用支持 WebGL 的新版浏览器（Chrome / Edge / Safari / Firefox）再试试。<br><a href="../index.html">← 回到小游戏主页</a>';
+    el.fatalText.innerHTML = '😢 3D 校园没能启动<br><span style="font-size:12.5px;opacity:.8">' + String(msg || '') + '</span><br><br>请换用较新的浏览器（Chrome / Edge / Safari / Firefox / 微信内置浏览器）再试试；也可以在网址后加上 ?render=soft 强制使用兼容渲染。<br><a href="../index.html">← 回到小游戏主页</a>';
     el.fatal.classList.remove('hidden');
   }
 
@@ -2992,12 +3534,27 @@ function bootBlockSchool() {
     try {
       atlasCanvas = bsMakeAtlasCanvas();
       world = generateWorld();
-      renderer = createRenderer(el.gl, world);
+      // 画质选择：电脑/平板自动优先 WebGL；手机、触屏设备、特斯拉车机等默认用 Canvas 2D 兼容渲染，
+      // WebGL 不可用时也会自动回退到兼容渲染（可用 ?render=webgl / ?render=soft 强制指定）
+      const pref = bsPickRenderMode(win, (typeof navigator !== 'undefined' ? navigator : null));
+      renderer = createGameRenderer(el.gl, el.soft, world, pref);
     } catch (err) {
       fatal(err && err.message ? err.message : err);
       return;
     }
-    if (!renderer || !renderer.ok) { fatal((renderer && renderer.error) || 'WebGL 初始化失败'); return; }
+    if (!renderer || !renderer.ok) { fatal((renderer && renderer.error) || '渲染器初始化失败'); return; }
+
+    // 切换显示真正在用的那块画布
+    if (renderer.mode === 'soft') {
+      view = el.soft;
+      el.gl.classList.add('hidden');
+      el.soft.classList.remove('hidden');
+      doc.body.classList.add('soft-mode');
+    } else {
+      view = el.gl;
+      el.soft.classList.add('hidden');
+      el.gl.classList.remove('hidden');
+    }
 
     ready = true;
     teleportTo(LANDMARKS[0]);
@@ -3081,35 +3638,40 @@ function bootBlockSchool() {
     if (doc.hidden) { clearKeys(); digHeld = placeHeld = false; }
   });
 
-  /* ---------- 鼠标 + 触屏视角（画布上的指针） ---------- */
-  el.gl.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-  el.gl.addEventListener('pointerdown', function (e) {
-    if (e.pointerType === 'mouse') {
-      if (touchMode) setTouchMode(false);
-      if (!started || guideOpen || helpOpen) return;
-      if (!locked) { lockPointer(); e.preventDefault(); return; }
-      if (e.button === 0) {
-        digHeld = true; digT = 0.26; tryDig(); e.preventDefault();
-      } else if (e.button === 2) {
-        placeHeld = true; placeT = 0.26; tryPlace(); e.preventDefault();
+  /* ---------- 鼠标 + 触屏视角（画布上的指针；两块画布共用同一套处理） ---------- */
+  function bindSurface(surface) {
+    if (!surface) return;
+    surface.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    surface.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse') {
+        if (touchMode) setTouchMode(false);
+        if (!started || guideOpen || helpOpen) return;
+        if (!locked) { lockPointer(); e.preventDefault(); return; }
+        if (e.button === 0) {
+          digHeld = true; digT = 0.26; tryDig(); e.preventDefault();
+        } else if (e.button === 2) {
+          placeHeld = true; placeT = 0.26; tryPlace(); e.preventDefault();
+        }
+        return;
       }
-      return;
-    }
-    if (!touchMode) setTouchMode(true);
-    if (!started || guideOpen || helpOpen) return;
-    if (lookId === null) { lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY; }
-    e.preventDefault();
-  });
-  el.gl.addEventListener('pointermove', function (e) {
-    if (e.pointerType === 'mouse') return;
-    if (e.pointerId !== lookId) return;
-    const dx = e.clientX - lookX, dy = e.clientY - lookY;
-    lookX = e.clientX; lookY = e.clientY;
-    if (!started || guideOpen || helpOpen) return;
-    player.yaw -= dx * TOUCH_SENS;
-    player.pitch -= dy * TOUCH_SENS;
-    clampPitch();
-  });
+      if (!touchMode) setTouchMode(true);
+      if (!started || guideOpen || helpOpen) return;
+      if (lookId === null) { lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY; }
+      e.preventDefault();
+    });
+    surface.addEventListener('pointermove', function (e) {
+      if (e.pointerType === 'mouse') return;
+      if (e.pointerId !== lookId) return;
+      const dx = e.clientX - lookX, dy = e.clientY - lookY;
+      lookX = e.clientX; lookY = e.clientY;
+      if (!started || guideOpen || helpOpen) return;
+      player.yaw -= dx * TOUCH_SENS;
+      player.pitch -= dy * TOUCH_SENS;
+      clampPitch();
+    });
+  }
+  bindSurface(el.gl);
+  bindSurface(el.soft);
   function endPointer(e) {
     if (e.pointerType === 'mouse') {
       if (e.button === 0) digHeld = false;
@@ -3219,6 +3781,8 @@ function bootBlockSchool() {
       get guideOpen() { return guideOpen; },
       get helpOpen() { return helpOpen; },
       get fov() { return fovCur; },
+      get renderMode() { return renderer && renderer.mode ? renderer.mode : null; },
+      rendererInfo: function () { return renderer && renderer.getInfo ? renderer.getInfo() : null; },
       stats: stats,
       visited: visited,
       dig: tryDig, place: tryPlace, selectHotbar: selectHotbar, travelTo: travelTo,
